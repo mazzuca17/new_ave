@@ -1,0 +1,125 @@
+# Instrucciones de desarrollo para AVE
+
+## Alcance
+
+Estas instrucciones aplican al repositorio completo y a sus subdirectorios.
+
+Antes de comenzar una tarea:
+
+1. Revisar las instrucciones globales y del directorio aplicables.
+2. Limitar el relevamiento al alcance de la tarea.
+3. Evitar repetir relevamientos que ya estén documentados y sigan vigentes.
+4. Verificar si la funcionalidad ya existe total o parcialmente en `develop` o en PR históricos relevantes.
+
+## Arquitectura
+
+AVE es una aplicación Laravel 8 MVC desarrollada con PHP, Blade, JavaScript y MySQL.
+
+Respetar la arquitectura, nomenclatura, estructura y estilo existentes del módulo involucrado.
+
+No asumir la existencia de DTO, servicios, entidades u otras capas si no existen en el módulo involucrado. Seguir los patrones efectivamente utilizados por ese módulo.
+
+No introducir refactorizaciones amplias ni modificar funcionalidades ajenas a la tarea.
+
+## Entorno local
+
+El entorno de desarrollo utiliza Windows y Laragon, con Apache, PHP y MySQL provistos por Laragon.
+
+Debe mantenerse una única base de datos local denominada `ave`, usando la configuración de charset y collation compatible con el proyecto.
+
+No crear bases de datos adicionales, usuarios adicionales de MySQL ni ambientes paralelos sin autorización expresa.
+
+## Repositorio y ramas
+
+Repositorio: `mazzuca17/new_ave`.
+
+Las ramas de trabajo deben utilizar el formato:
+
+```text
+feature/_modulo_o_tarea_nueva
+```
+
+Las ramas feature deben crearse desde `develop` y solo pueden crearse o seleccionarse cuando el ticket lo autorice expresamente.
+
+La integración hacia `develop` y posteriormente hacia `main` se realiza manualmente.
+
+No realizar commits, pushes, merges, rebases ni operaciones equivalentes sin autorización explícita.
+
+## Convenciones de código
+
+- Mantener los nombres y el idioma utilizados por el módulo.
+- No traducir identificadores existentes.
+- No introducir nombres en inglés cuando el código existente utiliza español.
+- Respetar los patrones actuales de controladores, modelos, middleware, vistas Blade, JavaScript y tests.
+- No agregar comentarios innecesarios.
+- Los comentarios, mensajes de error y logs nuevos deben seguir el idioma predominante del módulo.
+- Evitar cambios de formato o modificaciones ajenas al ticket.
+
+## Seguridad, roles y aislamiento
+
+Priorizar:
+
+- Validación de entradas.
+- Protección de credenciales, claves, tokens y datos sensibles.
+- Autorización mediante los roles y permisos existentes.
+- Uso correcto del middleware de autenticación y autorización.
+- Aislamiento de datos entre instituciones.
+- Verificación de la institución asociada en consultas y operaciones.
+- Ausencia de comunicaciones externas no solicitadas.
+
+No exponer contraseñas, claves, tokens ni datos sensibles en informes, logs o respuestas.
+
+## Base de datos, migraciones y seeders
+
+Antes de ejecutar migraciones o seeders:
+
+1. Revisar sus dependencias y orden de ejecución.
+2. Verificar si la base está vacía o contiene datos que deban conservarse.
+3. Confirmar que no existan operaciones destructivas.
+4. Identificar inconsistencias conocidas y documentar su impacto.
+5. Ejecutar únicamente los seeders necesarios y compatibles con el alcance.
+
+No modificar migraciones existentes ni ejecutar operaciones destructivas sobre la base de datos, incluyendo `migrate:fresh`, `migrate:reset`, `migrate:refresh`, rollbacks o comandos equivalentes, salvo autorización específica.
+
+## Dependencias y configuración
+
+Priorizar soluciones simples, mantenibles y proporcionales a las necesidades reales del proyecto.
+
+Evitar actualizaciones de PHP, Laravel, Composer, NPM o dependencias, así como instalaciones de paquetes innecesarias.
+
+No modificar configuraciones ajenas a la tarea. Los cambios locales de `.env` deben permanecer fuera del control de versiones.
+
+## Validación
+
+No considerar una funcionalidad terminada sin evidencias de validación.
+
+Antes de finalizar una tarea:
+
+1. Revisar los archivos modificados.
+2. Ejecutar las validaciones relevantes.
+3. Probar manualmente la funcionalidad afectada cuando corresponda.
+4. Verificar migraciones, permisos, rutas, autenticación y aislamiento institucional cuando sean parte del alcance.
+5. Confirmar que no se hayan introducido cambios ajenos.
+6. Revisar el estado final de Git.
+
+No ejecutar pruebas que eliminen o modifiquen datos de desarrollo sin autorización.
+
+## Autorizaciones
+
+No repetir solicitudes de autorización para acciones expresamente autorizadas en el ticket.
+
+Solicitar autorización únicamente cuando la acción no esté contemplada por el ticket, exista un riesgo material no previsto o sea necesaria una operación destructiva.
+
+Respetar siempre las confirmaciones obligatorias de las herramientas.
+
+## Comunicación e informes
+
+Explicar brevemente:
+
+- Qué se modificó.
+- Por qué se modificó.
+- Cómo funciona.
+- Qué conceptos técnicos están involucrados.
+- Qué validaciones aportan evidencia del resultado.
+
+Mantener los informes y las propuestas concisos.
