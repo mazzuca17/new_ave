@@ -204,7 +204,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
 
-    Route::middleware('role:Padres')->namespace('Padres')->prefix('padres')->as('padres.')->group(function () {
+    Route::middleware('role:Padre')->namespace('Padres')->prefix('padres')->as('padres.')->group(function () {
         Route::get('dashboard', [HomeController::class, 'index'])->name('dashboard');
     });
 });
