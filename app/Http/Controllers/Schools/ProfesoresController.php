@@ -4,10 +4,14 @@ namespace App\Http\Controllers\Schools;
 
 use App\Http\Controllers\Controller;
 use App\Models\Profesors;
+use App\Models\SchoolUser;
+use App\Models\SchoolUserPeriod;
 use App\Models\User;
+use App\Services\InstitutionRoleService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -82,15 +86,29 @@ class ProfesoresController extends Controller
             'profile_photo'    => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
         ]);
 
+        $schoolId = Auth::user()->school->id;
+        DB::transaction(function () use ($request, $validated, $schoolId) {
         $user = User::create([
             'name'       => $validated['name'],
             'last_name'  => $validated['last_name'],
             'email'      => $validated['email'],
             'password'   => bcrypt('Soporte2011'),
-            'school_id'  => Auth::user()->school->id,
+            'school_id'  => $schoolId,
             'created_at' => Carbon::now(),
             'updated_at' => Carbon::now()
         ]);
+
+        $membership = SchoolUser::create([
+            'user_id' => $user->id,
+            'school_id' => $schoolId,
+            'status' => SchoolUser::ESTADO_ACTIVA,
+        ]);
+        SchoolUserPeriod::crearVigencia($membership, [
+            'status' => SchoolUserPeriod::ESTADO_ACTIVA,
+            'starts_at' => now(),
+            'reason' => 'Alta de docente',
+        ]);
+            app(InstitutionRoleService::class)->asignar($user, $membership, 'Docente');
 
         // Subir foto de perfil si existe
         if ($request->hasFile('profile_photo')) {
@@ -103,7 +121,7 @@ class ProfesoresController extends Controller
         // Creación del nuevo docente
         $prof = new Profesors();
         $prof->user_id          = $user->id;
-        $prof->school_id        = Auth::user()->school->id;
+        $prof->school_id        = $schoolId;
         $prof->dni              = $validated['dni'];
         $prof->fecha_nacimiento = $validated['fecha_nacimiento'];
         $prof->genero           = $validated['genero'];
@@ -117,6 +135,8 @@ class ProfesoresController extends Controller
         $prof->save();
 
         // Redirigir con un mensaje de éxito
+        });
+
         return redirect()->route('school.docentes.index')->with('success', 'Docente creado con éxito');
     }
 
@@ -212,15 +232,9 @@ class ProfesoresController extends Controller
      */
     public function destroy(int $id)
     {
-        $prof = Profesors::findOrFail($id);
-        $user_prof_id = $prof->user_id;
-        $prof->delete();
-
-        $user = User::findOrFail($user_prof_id);
-        $user->delete();
-
-
-        return response()->json(['message' => 'Docente eliminado correctamente']);
+        return response()->json([
+            'message' => 'La baja institucional de docentes se encuentra temporalmente bloqueada para preservar la identidad y el historial laboral.',
+        ], 409);
     }
 
     public function showProfile(int $user_prof_id)

@@ -2,6 +2,12 @@
 <html lang="es">
 
 <head>
+    @if (session(\App\Services\InstitutionContextService::SESSION_SCHOOL))
+        <script src="{{ asset('js/contexto-institucional.js') }}"
+            data-school="{{ session(\App\Services\InstitutionContextService::SESSION_SCHOOL) }}"
+            data-role="{{ session(\App\Services\InstitutionContextService::SESSION_ROLE) }}"
+            data-token="{{ session(\App\Services\InstitutionContextService::SESSION_TOKEN) }}"></script>
+    @endif
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <title>Inicio | AVE {{ Auth::user()->roles[0]->name }}</title>
     <meta content='width=device-width, initial-scale=1.0, shrink-to-fit=no' name='viewport' />
@@ -118,6 +124,7 @@
     <!-- Atlantis DEMO methods, don't include it in your project! -->
     <script src="{{ asset('js/setting-demo.js') }}"></script>
     <script src="{{ asset('js/demo.js') }}"></script>
+
 
 
 

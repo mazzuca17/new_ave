@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Cursos;
 use App\Models\Eventos;
 use App\Models\Materias;
-use App\Models\Schools;
 use App\Models\TypeEvent as ModelsTypeEvent;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -39,8 +38,7 @@ class EventsController extends Controller
         $validatedData = $this->validateData($request);
 
         // Obtener la escuela asociada al usuario
-        $school = Schools::where('user_id', Auth::id())->firstOrFail();
-        Log::debug($request->all());
+        $school = Auth::user()->school;
 
         // Validar si el tipo de evento requiere curso y materia
         if (in_array($request->get('tipo_evento'), ['evaluacion', 'entrega_tp'])) {
@@ -88,7 +86,7 @@ class EventsController extends Controller
      */
     public function edit(int $event_id)
     {
-        $school = Schools::where('user_id', Auth::id())->firstOrFail();
+        $school = Auth::user()->school;
         $event = Eventos::where('school_id', $school->id)
             ->where('id', $event_id)
             ->firstOrFail();
@@ -116,7 +114,7 @@ class EventsController extends Controller
     public function viewAll()
     {
         $curso    = null;
-        $school   = Schools::where('user_id', Auth::id())->firstOrFail();
+        $school   = Auth::user()->school;
         $events   = Eventos::with(['materia', 'schools', 'author', 'curso', 'TypeEvent'])
             ->where('school_id', $school->id)
             ->get();
@@ -129,7 +127,7 @@ class EventsController extends Controller
      */
     public function getCursos()
     {
-        $school = Schools::where('user_id', Auth::id())->firstOrFail();
+        $school = Auth::user()->school;
         $cursos = Cursos::where('school_id', $school->id)->get(['id', 'name']);
 
         return response()->json($cursos);

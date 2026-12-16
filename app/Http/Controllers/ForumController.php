@@ -8,6 +8,7 @@ use App\Models\ForumMessage;
 use App\Models\ForumMessageAttachment;
 use App\Models\Materias;
 use App\Models\User;
+use App\Services\InstitutionContextService;
 use App\Notifications\ForumMessageNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -202,7 +203,7 @@ class ForumController extends Controller
 
     private function authorizeManagement()
     {
-        if (!Auth::user()->hasAnyRole(['Colegio', 'Docente'])) {
+        if (!in_array(app(InstitutionContextService::class)->rolActivo(Auth::user()), ['Colegio', 'Docente'], true)) {
             abort(403);
         }
     }
@@ -222,11 +223,11 @@ class ForumController extends Controller
 
     private function getUserSubjectIds(User $user)
     {
-        if ($user->hasRole('Colegio')) {
+        if (app(InstitutionContextService::class)->rolActivo($user) === 'Colegio') {
             return Materias::where('school_id', $user->school_id)->pluck('id');
         }
 
-        if ($user->hasRole('Docente')) {
+        if (app(InstitutionContextService::class)->rolActivo($user) === 'Docente') {
             return DB::table('subject_teacher as st')
                 ->join('profesors as p', 'p.id', '=', 'st.teacher_id')
                 ->where('p.user_id', $user->id)
@@ -235,7 +236,7 @@ class ForumController extends Controller
                 ->values();
         }
 
-        if ($user->hasAnyRole(['Alumno', 'Estudiante'])) {
+        if (in_array(app(InstitutionContextService::class)->rolActivo($user), ['Alumno', 'Estudiante'], true)) {
             return DB::table('students')
                 ->join('materias', 'materias.curso_id', '=', 'students.curso_id')
                 ->where('students.user_id', $user->id)

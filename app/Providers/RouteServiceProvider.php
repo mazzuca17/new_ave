@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Services\InstitutionContextService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Http\Request;
@@ -22,19 +23,46 @@ class RouteServiceProvider extends ServiceProvider
 
     public static function redireccionarSegunRol(User $usuario)
     {
-        $destinos = [
-            'Superadmin' => 'admin.dashboard',
-            'Colegio'    => 'school.dashboard',
-            'Docente'    => 'docente.dashboard',
-        ];
-
-        foreach ($destinos as $rol => $destino) {
-            if ($usuario->hasRole($rol)) {
-                return redirect()->route($destino);
+        if (!$usuario->getKey()) {
+            $destinos = [
+                'Superadmin' => 'admin.dashboard',
+                'Colegio' => 'school.dashboard',
+                'Docente' => 'docente.dashboard',
+            ];
+            foreach ($destinos as $rol => $destino) {
+                if ($usuario->hasRole($rol)) {
+                    return redirect()->route($destino);
+                }
             }
+            abort(403, 'El usuario no tiene un destino disponible para su rol.');
         }
 
-        abort(403, 'El usuario no tiene un destino disponible para su rol.');
+        $contextService = app(InstitutionContextService::class);
+
+        if ($contextService->esSuperadmin($usuario)) {
+            app(\Spatie\Permission\PermissionRegistrar::class)
+                ->setPermissionsTeamId(InstitutionContextService::TEAM_GLOBAL);
+
+            return redirect()->route('admin.dashboard');
+        }
+
+        $contextos = $contextService->contextosValidos($usuario);
+        if ($contextos->count() === 1) {
+            $contexto = $contextos->first();
+            $contextService->establecer($contexto);
+
+            return match ($contexto['role']->name) {
+                'Colegio' => redirect()->route('school.dashboard'),
+                'Docente' => redirect()->route('docente.dashboard'),
+                default => abort(403, 'El rol activo no tiene un destino disponible.'),
+            };
+        }
+
+        if ($contextos->isNotEmpty()) {
+            return redirect()->route('institution.context.index');
+        }
+
+        abort(403, 'El usuario no tiene un contexto institucional vigente.');
     }
 
     /**

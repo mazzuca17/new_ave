@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use App\Services\InstitutionContextService;
 
 class CheckRole
 {
@@ -29,7 +30,17 @@ class CheckRole
             return $role !== '';
         }));
 
-        if (empty($roles) || !$request->user()->hasAnyRole($roles)) {
+        $contexto = $request->attributes->get('institution_context');
+        if ($contexto) {
+            if (empty($roles) || !in_array($contexto['role']->name, $roles, true)) {
+                abort(403);
+            }
+        } elseif ($request->user()->getKey()) {
+            $esSuperadmin = app(InstitutionContextService::class)->esSuperadmin($request->user());
+            if (!$esSuperadmin || empty($roles) || !in_array('Superadmin', $roles, true)) {
+                abort(403);
+            }
+        } elseif (empty($roles) || !$request->user()->hasAnyRole($roles)) {
             abort(403);
         }
 

@@ -8,7 +8,7 @@
                     <h4 class="page-title">Foros por materia</h4>
                     <p class="mb-0 text-muted">Ingresá a cada foro para ver mensajes y comentarios activos.</p>
                 </div>
-                @if (Auth::user()->hasAnyRole(['Colegio', 'Docente']))
+                @if (in_array(app(\App\Services\InstitutionContextService::class)->rolActivo(Auth::user()), ['Colegio', 'Docente'], true))
                     <a href="{{ route('forums.create') }}" class="btn btn-primary">Crear foro</a>
                 @endif
             </div>

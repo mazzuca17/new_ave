@@ -11,7 +11,7 @@
                 </div>
                 <div>
                     <a href="{{ route('forums.index') }}" class="btn btn-light">Volver</a>
-                    @if (Auth::user()->hasAnyRole(['Colegio', 'Docente']))
+                    @if (in_array(app(\App\Services\InstitutionContextService::class)->rolActivo(Auth::user()), ['Colegio', 'Docente'], true))
                         <a href="{{ route('forums.edit', $forum->id) }}" class="btn btn-warning">Editar</a>
                         <form method="POST" action="{{ route('forums.toggle_status', $forum->id) }}" class="d-inline">
                             @csrf

@@ -20,6 +20,16 @@ class Schools extends Model
      */
     public function user()
     {
-        return $this->hasOne(User::class, 'id');
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function users()
+    {
+        return $this->hasMany(User::class, 'school_id');
+    }
+
+    public function memberships()
+    {
+        return $this->hasMany(SchoolUser::class, 'school_id');
     }
 }
