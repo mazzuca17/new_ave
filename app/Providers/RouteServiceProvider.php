@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Http\Request;
@@ -17,7 +18,24 @@ class RouteServiceProvider extends ServiceProvider
      *
      * @var string
      */
-    public const HOME = '/home';
+    public const HOME = '/';
+
+    public static function redireccionarSegunRol(User $usuario)
+    {
+        $destinos = [
+            'Superadmin' => 'admin.dashboard',
+            'Colegio'    => 'school.dashboard',
+            'Docente'    => 'docente.dashboard',
+        ];
+
+        foreach ($destinos as $rol => $destino) {
+            if ($usuario->hasRole($rol)) {
+                return redirect()->route($destino);
+            }
+        }
+
+        abort(403, 'El usuario no tiene un destino disponible para su rol.');
+    }
 
     /**
      * The controller namespace for the application.

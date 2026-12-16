@@ -41,27 +41,7 @@
             <!-- Logo Header -->
             <div class="logo-header" data-background-color="dark2">
 
-                @php
-                    $user = Auth::user();
-                    $routes = [
-                        'Superadmin' => 'admin.dashboard',
-                        'Colegio' => 'school.dashboard',
-                        'Docente' => 'docente.dashboard',
-                        'Estudiante' => 'student.dashboard',
-                    ];
-                    //print_r($user);
-                    // Encontrar la primera ruta disponible según el rol del usuario
-                    $route = 'default_route'; // Ruta por defecto en caso de que no haya coincidencia
-                    foreach ($routes as $role => $routeName) {
-                        if ($user->hasRole($role)) {
-                            $route = $routeName;
-                            break;
-                        }
-                    }
-                @endphp
-
-
-                <a href="{{ route($route) }}">
+                <a href="{{ route('home') }}">
                     <img src="{{ asset('img/logo-1.png') }}" alt="navbar brand" class="navbar-brand logo_navbar">
                 </a>
 
