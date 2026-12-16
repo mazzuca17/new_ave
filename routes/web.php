@@ -205,6 +205,8 @@ Route::middleware(['auth'])->group(function () {
 
 
     Route::middleware('role:Padre')->namespace('Padres')->prefix('padres')->as('padres.')->group(function () {
-        Route::get('dashboard', [HomeController::class, 'index'])->name('dashboard');
+        Route::get('dashboard', static function () {
+            abort(403, 'El dashboard del rol Padre aún no está disponible.');
+        })->name('dashboard');
     });
 });
