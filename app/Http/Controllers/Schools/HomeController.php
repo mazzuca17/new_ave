@@ -7,7 +7,6 @@ use App\Models\Messages;
 use App\Models\Cursos;
 use App\Models\Eventos;
 use App\Models\Materias;
-use App\Models\Schools;
 use App\Models\Students;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -30,7 +29,7 @@ class HomeController extends Controller
      */
     public function index()
     {
-        $data_school   = Schools::where('user_id', Auth::user()->id)->first();
+        $data_school   = Auth::user()->school;
         $cursos        = Cursos::where('school_id', $data_school->id)->take(5)->get();
         $eventos       = $this->getLastEvents($data_school->id);
         $totalEventos  = Eventos::where('school_id', $data_school->id)->count();

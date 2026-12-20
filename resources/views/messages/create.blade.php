@@ -25,18 +25,18 @@
                                             <select class="form-control" name="to" id="to" required
                                                 style="width: 100%">
 
-                                                @if (Auth::user()->hasRole('Colegio'))
+                                                @if (app(\App\Services\InstitutionContextService::class)->rolActivo(Auth::user()) === 'Colegio')
                                                     <option value="0">Todos los usuarios</option>
                                                     <option value="role:Padre">Todos los padres</option>
                                                     <option value="role:Alumno">Todos los alumnos</option>
                                                     <option value="role:Profesor">Todos los profesores</option>
                                                 @endif
 
-                                                @if (Auth::user()->hasRole('Docente'))
+                                                @if (app(\App\Services\InstitutionContextService::class)->rolActivo(Auth::user()) === 'Docente')
                                                     <option value="role:Alumno">Todos los alumnos</option>
                                                 @endif
 
-                                                @if (Auth::user()->hasRole('Alumno'))
+                                                @if (app(\App\Services\InstitutionContextService::class)->rolActivo(Auth::user()) === 'Alumno')
                                                     <option value="role:Profesor">Todos los profesores</option>
                                                 @endif
 

@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Services\InstitutionContextService;
+use Closure;
+use Illuminate\Http\Request;
+use Spatie\Permission\PermissionRegistrar;
+
+class EstablecerContextoInstitucional
+{
+    public function handle(Request $request, Closure $next)
+    {
+        $usuario = $request->user();
+        $servicio = app(InstitutionContextService::class);
+        $registrar = app(PermissionRegistrar::class);
+        $anterior = $registrar->getPermissionsTeamId();
+
+        if ($servicio->esSuperadmin($usuario)) {
+            $registrar->setPermissionsTeamId(InstitutionContextService::TEAM_GLOBAL);
+            $usuario->unsetRelation('roles');
+            $usuario->unsetRelation('permissions');
+
+            try {
+                return $next($request);
+            } finally {
+                $registrar->setPermissionsTeamId($anterior);
+                $usuario->unsetRelation('roles');
+                $usuario->unsetRelation('permissions');
+            }
+        }
+
+        if (!$usuario->getKey()) {
+            return $next($request);
+        }
+
+        $servicio->validarSolicitud(
+            $usuario,
+            $request->input('context_school_id', $request->header('X-Context-School')),
+            $request->input('context_role_id', $request->header('X-Context-Role')),
+            $request->input('context_token') ?: $request->header('X-Context-Token'),
+            !in_array(strtoupper($request->method()), ['GET', 'HEAD', 'OPTIONS'], true)
+        );
+        $contexto = $servicio->obtenerContexto($usuario);
+
+        if (!$contexto) {
+            if (!$request->isMethodSafe()) {
+                abort(409, 'El contexto institucional de la solicitud ya no esta vigente.');
+            }
+            $contextos = $servicio->contextosValidos($usuario);
+            if ($contextos->count() === 1) {
+                $contexto = $contextos->first();
+                $servicio->establecer($contexto);
+            } elseif ($contextos->isNotEmpty()) {
+                return redirect()->route('institution.context.index');
+            } else {
+                abort(403, 'El usuario no tiene un contexto institucional vigente.');
+            }
+        }
+
+        if ((int) $usuario->school_id !== (int) $contexto['school_id']) {
+            abort(403, 'El modulo actual todavia no admite una institucion distinta de la pertenencia legacy.');
+        }
+
+        $registrar->setPermissionsTeamId($contexto['school_id']);
+        $usuario->unsetRelation('roles');
+        $usuario->unsetRelation('permissions');
+        $request->attributes->set('institution_context', $contexto);
+
+        try {
+            return $next($request);
+        } finally {
+            $registrar->setPermissionsTeamId($anterior);
+            $usuario->unsetRelation('roles');
+            $usuario->unsetRelation('permissions');
+        }
+    }
+}

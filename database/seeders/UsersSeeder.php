@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 class UsersSeeder extends Seeder
 {
@@ -44,6 +45,7 @@ class UsersSeeder extends Seeder
         ];
 
         foreach ($rolesData as $roleData) {
+            app(PermissionRegistrar::class)->setPermissionsTeamId(0);
             Role::create($roleData);
         }
 
@@ -53,15 +55,15 @@ class UsersSeeder extends Seeder
                 'name'     => 'Superadmin',
                 'email'    => 'superadmin@gmail.com',
                 'password' => '123456',
-                'school_id' => '1',
-                'roles'    => ['superadmin'], // Asignar el rol 'Superadmin'
+                'school_id' => null,
+                'roles'    => ['Superadmin'], // Asignar el rol 'Superadmin'
             ],
             [
                 'name'     => 'Colegio',
                 'email'    => 'colegio_admin@gmail.com',
                 'password' => '123456',
-                'school_id' => 1,
-                'roles'    => ['colegio'], // Asignar el rol 'Colegio'
+                'school_id' => null,
+                'roles'    => [], // Se asigna al crear el colegio
             ],
 
 
@@ -72,11 +74,12 @@ class UsersSeeder extends Seeder
                 'name'      => $userData['name'],
                 'email'     => $userData['email'],
                 'password'  => Hash::make($userData['password']),
-                'school_id' => 1
+                'school_id' => $userData['school_id']
             ]);
 
             // Asignar roles al usuario
-            if (isset($userData['roles'])) {
+            if (!empty($userData['roles'])) {
+                app(PermissionRegistrar::class)->setPermissionsTeamId(0);
                 $user->assignRole($userData['roles']);
             }
         }

@@ -46,11 +46,11 @@
                 </div>
             </div>
             <ul class="nav nav-primary">
-                @if (Auth::user()->hasRole('Superadmin') == 1)
+                @if (app(\App\Services\InstitutionContextService::class)->rolActivo(Auth::user()) === 'Superadmin')
                     @include('layouts.sidebar.sidebar_admin')
                 @endif
 
-                @if (Auth::user()->hasRole('Colegio'))
+                @if (app(\App\Services\InstitutionContextService::class)->rolActivo(Auth::user()) === 'Colegio')
                     @include('layouts.sidebar.sidebar_school')
                 @endif
 

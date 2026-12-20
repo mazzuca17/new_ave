@@ -6,9 +6,13 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Helpers\Helper;
 use App\Models\Schools;
+use App\Models\SchoolUser;
+use App\Models\SchoolUserPeriod;
 use App\Models\User;
+use App\Services\InstitutionRoleService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
 
@@ -42,25 +46,38 @@ class SchoolsController extends Controller
 
         $input = $request->all();
 
-        $user = User::create([
-            'name'       => $input['name_school'],
-            'email'      => $input['email'],
-            'password'   => bcrypt('123456'),
-            'created_at' => Carbon::now(),
-            'updated_at' => Carbon::now(),
-        ]);
+        DB::transaction(function () use ($input) {
+            $user = User::create([
+                'name'       => $input['name_school'],
+                'email'      => $input['email'],
+                'password'   => bcrypt('123456'),
+                'school_id'  => null,
+                'created_at' => Carbon::now(),
+                'updated_at' => Carbon::now(),
+            ]);
 
-        if ($user) {
-            Schools::create([
+            $school = Schools::create([
                 'name'        => $user->name,
                 'description' => $input['description'],
                 'user_id'     => $user->id,
                 'created_at'  => Carbon::now(),
                 'updated_at'  => Carbon::now(),
             ]);
-            return redirect(route('admin.schools.create'))->with('status', 'Establecimiento registrado con éxito!');
-        }
-        return redirect(route('admin.schools.create'))->with('error', 'Error al intentar generar el establecimiento. Intente más tarde.');
+
+            $user->update(['school_id' => $school->id]);
+            $membership = SchoolUser::create([
+                'user_id' => $user->id,
+                'school_id' => $school->id,
+                'status' => SchoolUser::ESTADO_ACTIVA,
+            ]);
+            SchoolUserPeriod::crearVigencia($membership, [
+                'status' => SchoolUserPeriod::ESTADO_ACTIVA,
+                'reason' => 'Alta institucional',
+            ]);
+            app(InstitutionRoleService::class)->asignar($user, $membership, 'Colegio');
+        });
+
+        return redirect(route('admin.schools.create'))->with('status', 'Establecimiento registrado con éxito!');
     }
 
     /**

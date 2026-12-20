@@ -3,10 +3,15 @@
 namespace Database\Seeders;
 
 use App\Models\Students;
+use App\Models\Schools;
+use App\Models\SchoolUser;
+use App\Models\SchoolUserPeriod;
 use App\Models\User;
+use App\Services\InstitutionRoleService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class StudentsSeeder extends Seeder
@@ -18,6 +23,7 @@ class StudentsSeeder extends Seeder
      */
     public function run()
     {
+        $school = Schools::where('name', 'Colegio Demo')->firstOrFail();
         // Lista de estudiantes
         $students = [
             [
@@ -44,25 +50,32 @@ class StudentsSeeder extends Seeder
         ];
 
         foreach ($students as $studentData) {
+            DB::transaction(function () use ($studentData, $school) {
             // Crear usuario
             $user = User::create([
                 'name'      => $studentData['name'],
                 'last_name' => $studentData['last_name'],
                 'email'     => $studentData['email'],
                 'password'  => Hash::make($studentData['password']),
-                'school_id' => 1
+                'school_id' => $school->id
             ]);
 
-            // Asignar roles al usuario
-            if (isset($studentData['roles'])) {
-                $user->assignRole($studentData['roles']);
-            }
+            $membership = SchoolUser::create([
+                'user_id' => $user->id,
+                'school_id' => $school->id,
+                'status' => SchoolUser::ESTADO_ACTIVA,
+            ]);
+            SchoolUserPeriod::crearVigencia($membership, [
+                'status' => SchoolUserPeriod::ESTADO_ACTIVA,
+                'reason' => 'Seeder institucional',
+            ]);
+            app(InstitutionRoleService::class)->asignar($user, $membership, 'Alumno');
 
             // Crear estudiante con los nuevos campos
             Students::create([
                 'user_id'           => $user->id,
                 'curso_id'          => 1,
-                'school_id'         => 1,
+                'school_id'         => $school->id,
                 'dni'               => mt_rand(10000000, 99999999), // Genera un DNI aleatorio de 8 dígitos
                 'fecha_nacimiento'  => Carbon::createFromFormat('Y-m-d', '2000-' . mt_rand(1, 12) . '-' . mt_rand(1, 28)),
                 'genero'            => ['masculino', 'femenino', 'otro'][array_rand(['masculino', 'femenino', 'otro'])],
@@ -83,6 +96,7 @@ class StudentsSeeder extends Seeder
                 'created_at'        => Carbon::now(),
                 'updated_at'        => Carbon::now(),
             ]);
+            });
         }
     }
 }

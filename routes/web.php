@@ -17,6 +17,7 @@ use App\Http\Controllers\School\OrientacionCursosController;
 use App\Http\Controllers\Schools\AcademicPeriodsController;
 use App\Http\Controllers\Schools\AlumnosController as SchoolsAlumnosController;
 use App\Http\Controllers\Schools\CiclosLectivosController;
+use App\Http\Controllers\InstitutionContextController;
 use App\Http\Controllers\Schools\EducationalLevelController;
 use App\Http\Controllers\Schools\GradingSchemeController;
 use App\Http\Controllers\Schools\MateriasController;
@@ -27,10 +28,15 @@ Route::get('/', [Home::class, 'index'])->name('home');
 
 Auth::routes();
 
+Route::middleware('auth')->group(function () {
+    Route::get('/contexto', [InstitutionContextController::class, 'index'])->name('institution.context.index');
+    Route::post('/contexto/cambiar', [InstitutionContextController::class, 'switch'])->name('institution.context.switch');
+});
+
 
 
 // Rutas con autenticación y roles
-Route::middleware(['auth'])->group(function () {
+Route::middleware(['auth', 'institution', 'context'])->group(function () {
 
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
 

@@ -47,6 +47,24 @@ class User extends Authenticatable
         'email_verified_at' => 'datetime',
     ];
 
+    public function getRolesAttribute()
+    {
+        $roles = $this->getRelationValue('roles');
+
+        if (!$this->exists || !auth()->check() || (int) auth()->id() !== (int) $this->id) {
+            return $roles;
+        }
+
+        $contexto = request()->attributes->get('institution_context');
+        if ($contexto) {
+            return $roles->where('id', $contexto['role_id'])
+                ->where('team_id', $contexto['school_id'])->values();
+        }
+
+        return $roles->where('team_id', \App\Services\InstitutionContextService::TEAM_GLOBAL)
+            ->where('name', 'Superadmin')->values();
+    }
+
     public function getProfileImageUrlAttribute()
     {
         if (is_null($this->image)) {
@@ -62,7 +80,19 @@ class User extends Authenticatable
      */
     public function school()
     {
-        return $this->hasOne(Schools::class, 'user_id');
+        return $this->belongsTo(Schools::class, 'school_id');
+    }
+
+    public function memberships()
+    {
+        return $this->hasMany(SchoolUser::class, 'user_id');
+    }
+
+    public function schools()
+    {
+        return $this->belongsToMany(Schools::class, 'school_user', 'user_id', 'school_id')
+            ->withPivot(['status', 'created_by', 'updated_by'])
+            ->withTimestamps();
     }
 
     public function docente()

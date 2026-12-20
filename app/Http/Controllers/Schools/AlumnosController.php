@@ -6,11 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Models\Alumnos;
 use App\Models\Cursos;
 use App\Models\Students;
+use App\Models\SchoolUser;
+use App\Models\SchoolUserPeriod;
 use App\Models\User;
+use App\Services\InstitutionRoleService;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Request;
 use Yajra\DataTables\Facades\DataTables;
@@ -97,15 +101,29 @@ class AlumnosController extends Controller
             'contacto_emergencia' => 'nullable|string|max:20',
         ]);
 
+        $schoolId = Auth::user()->school->id;
+        DB::transaction(function () use ($request, $validated, $schoolId) {
         $user = User::create([
             'name'       => $validated['name'],
             'last_name'  => $validated['last_name'],
             'email'      => $validated['email'],
             'password'   => bcrypt('Soporte2011'),
-            'school_id'  => Auth::user()->school->id,
+            'school_id'  => $schoolId,
             'created_at' => Carbon::now(),
             'updated_at' => Carbon::now()
         ]);
+
+        $membership = SchoolUser::create([
+            'user_id' => $user->id,
+            'school_id' => $schoolId,
+            'status' => SchoolUser::ESTADO_ACTIVA,
+        ]);
+        SchoolUserPeriod::crearVigencia($membership, [
+            'status' => SchoolUserPeriod::ESTADO_ACTIVA,
+            'starts_at' => now(),
+            'reason' => 'Alta de alumno',
+        ]);
+            app(InstitutionRoleService::class)->asignar($user, $membership, 'Alumno');
 
         // Subir foto de perfil si existe
         if ($request->hasFile('image_profile')) {
@@ -117,7 +135,7 @@ class AlumnosController extends Controller
         // Creación del nuevo alumno
         $student = new Students();
         $student->user_id          = $user->id;
-        $student->school_id        = Auth::user()->school->id;
+        $student->school_id        = $schoolId;
         $student->dni              = $validated['dni'];
         $student->fecha_nacimiento = $validated['fecha_nacimiento'];
         $student->genero           = $validated['genero'];
@@ -141,6 +159,8 @@ class AlumnosController extends Controller
         $student->save();
 
         // Redirigir con un mensaje de éxito
+        });
+
         return redirect()->route('school.alumnos.index')->with('success', 'Alumno creado con éxito');
     }
 
@@ -225,15 +245,9 @@ class AlumnosController extends Controller
      */
     public function destroy(int $id)
     {
-        $student = Students::findOrFail($id);
-        $user_student_id = $student->user_id;
-        $student->delete();
-
-        $user = User::findOrFail($user_student_id);
-        $user->delete();
-
-
-        return response()->json(['message' => 'Alumno eliminado correctamente']);
+        return response()->json([
+            'message' => 'La baja institucional de alumnos se encuentra temporalmente bloqueada para preservar la identidad y el historial académico.',
+        ], 409);
     }
 
     public function showProfile(int $user_student_id)
