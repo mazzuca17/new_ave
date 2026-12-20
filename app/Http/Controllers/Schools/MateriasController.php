@@ -101,18 +101,41 @@ class MateriasController extends Controller
             ->get();
 
         $show_message = false;
+        $institucion = request()->attributes->get('institution_context')['school_id'];
+        $cursosCiclos = AcademicYearCourses::with(['Cursos', 'AcademicYear'])
+            ->whereHas('Cursos', function ($query) use ($institucion) { $query->where('school_id', $institucion); })
+            ->whereHas('AcademicYear', function ($query) use ($institucion) { $query->where('school_id', $institucion); })->get();
         if (empty($cursos[0]) || empty($profesors[0])) {
             $show_message = true;
         }
         Log::debug($show_message ? 'true' : 'false');
-        return view('materias.create', compact('cursos', 'profesors', 'show_message'));
+        return view('materias.create', compact('cursos', 'profesors', 'show_message', 'cursosCiclos'));
     }
 
     public function store(Request $request)
     {
         try {
+            return \Illuminate\Support\Facades\DB::transaction(function () use ($request) {
+            $institucion = $request->attributes->get('institution_context')['school_id'];
+            \App\Models\Schools::whereKey($institucion)->lockForUpdate()->firstOrFail();
             // se valida la data
             $validated = $this->validateData($request);
+            $curso = Cursos::where('school_id', $institucion)->lockForUpdate()->find($validated['curso_id']);
+            if (!$curso || !\Illuminate\Support\Facades\DB::table('orientacion_cursos')
+                ->where('id', $curso->orientation)->where('school_id', $institucion)->exists()) {
+                throw ValidationException::withMessages(['curso_id' => 'El curso y su orientación deben pertenecer a la institución activa.']);
+            }
+            $ciclos = AcademicYearCourses::where('course_id', $curso->id)->lockForUpdate()->get();
+            $cursoCiclo = $ciclos->first();
+            if ($request->filled('academic_year_course_id')) {
+                $cursoCiclo = $ciclos->firstWhere('id', (int) $validated['academic_year_course_id']);
+            } elseif ($ciclos->count() !== 1) {
+                throw ValidationException::withMessages(['academic_year_course_id' => 'Seleccioná explícitamente el curso y ciclo lectivo.']);
+            }
+            if (!$cursoCiclo || !\App\Models\AcademicYears::whereKey($cursoCiclo->academic_year_id)
+                ->where('school_id', $institucion)->lockForUpdate()->exists()) {
+                throw ValidationException::withMessages(['academic_year_course_id' => 'El curso y ciclo lectivo no pertenecen a la institución activa.']);
+            }
 
             // Validar que no exista una materia con el mismo nombre para ese curso
             $existeNombre = Materias::where('curso_id', $request->curso_id)
@@ -154,7 +177,7 @@ class MateriasController extends Controller
 
             // se empieza a cargar la data
             $subject = Materias::create([
-                'school_id'    => Auth::user()->school->id,
+                'school_id'    => $institucion,
                 'curso_id'     => $request->get('curso_id'),
                 'code_materia' => 12,
                 'nombre'       => $request->get('name'),
@@ -166,13 +189,14 @@ class MateriasController extends Controller
                 return back()->with('error', 'Error al registrar la materia, volve a intentar más tarde');
 
             // se carga la data según ciclo lectivo
-            $this->storeAcademicYearCourseMateria($subject);
+            $this->storeAcademicYearCourseMateria($subject, $cursoCiclo);
             // se carga ahora los horarios
             $this->storeSubjecSchedules($subject, $request->get('schedules'));
             // se cargan los docentes
             $this->storeSubjectTeachers($subject->id, $request->get('teachers'));
 
             return back()->with('success', 'Materia cargada con éxito');
+            });
         } catch (ValidationException $e) {
             return back()->withErrors($e->validator)->withInput();
         } catch (\Exception $e) {
@@ -187,7 +211,9 @@ class MateriasController extends Controller
         return $request->validate([
             'name'       => 'required|max:255',
             'curso_id'   => 'required|integer',
+            'academic_year_course_id' => 'nullable|integer',
             'teachers'   => 'required|array|min:1',
+            'teachers.*' => 'required|integer|distinct',
             'schedules'  => 'required|array|min:1',
             'schedules.*.day'  => 'required|string',
             'schedules.*.from' => 'required|date_format:H:i',
@@ -219,11 +245,10 @@ class MateriasController extends Controller
      * @return void
      * @author Matías
      */
-    private function storeAcademicYearCourseMateria(Materias $subject)
+    private function storeAcademicYearCourseMateria(Materias $subject, AcademicYearCourses $cursoCiclo)
     {
-        $academic_year_course_id = AcademicYearCourses::where('course_id', $subject->curso_id)->first();
         AcademicYearCourseMateria::create([
-            'academic_year_course_id' => $academic_year_course_id->id,
+            'academic_year_course_id' => $cursoCiclo->id,
             'materia_id'              => $subject->id,
             'created_at' => Carbon::now(),
             'updated_at' => Carbon::now()
@@ -265,6 +290,14 @@ class MateriasController extends Controller
     private function storeSubjectTeachers(int $subject_id, array $teachers)
     {
         foreach ($teachers as $item) {
+            $institucion = request()->attributes->get('institution_context')['school_id'];
+            $docente = Profesors::where('school_id', $institucion)->lockForUpdate()->find($item);
+            if (!$docente || !$docente->periodoAbierto()->where('estado', 'activa')->exists()
+                || !app(\App\Services\InstitutionContextService::class)->contextosValidos($docente->user)->contains(function ($contexto) use ($institucion) {
+                    return $contexto['school_id'] === $institucion && $contexto['role']->name === 'Docente';
+                })) {
+                throw ValidationException::withMessages(['teachers' => 'El docente no tiene un vínculo vigente en la institución.']);
+            }
             MateriasProf::create([
                 'subject_courses_id' => $subject_id,
                 'teacher_id'         => $item,

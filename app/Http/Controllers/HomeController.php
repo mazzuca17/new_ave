@@ -8,10 +8,10 @@ use Illuminate\Support\Facades\Auth;
 
 class HomeController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         if (Auth::check()) {
-            return RouteServiceProvider::redireccionarSegunRol(Auth::user());
+            return RouteServiceProvider::redireccionarSegunRol(Auth::user(), !$request->boolean('continuar'));
         }
 
         return view('auth.login');

@@ -24,6 +24,16 @@ class SchoolUser extends Model
     public const ESTADO_FINALIZADA = 'finalizada';
     public const ESTADO_REVOCADA = 'revocada';
 
+    protected static function booted()
+    {
+        static::updating(function ($membresia) {
+            if ($membresia->isDirty('status') && $membresia->getOriginal('status') === self::ESTADO_ACTIVA
+                && $membresia->status !== self::ESTADO_ACTIVA) {
+                app(\App\Services\CicloInstitucionalService::class)->protegerAdministrador($membresia);
+            }
+        });
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);
@@ -37,6 +47,16 @@ class SchoolUser extends Model
     public function periods()
     {
         return $this->hasMany(SchoolUserPeriod::class);
+    }
+
+    public function student()
+    {
+        return $this->hasOne(Students::class, 'school_user_id');
+    }
+
+    public function docente()
+    {
+        return $this->hasOne(Profesors::class, 'school_user_id');
     }
 
     public function rolePeriods()
@@ -54,7 +74,7 @@ class SchoolUser extends Model
             })
             ->where(function ($query) {
                 $query->whereNull('ends_at')
-                    ->orWhere('ends_at', '>=', now());
+                    ->orWhere('ends_at', '>', now());
             })
             ->latest('starts_at');
     }

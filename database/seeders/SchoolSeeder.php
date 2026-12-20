@@ -25,6 +25,7 @@ class SchoolSeeder extends Seeder
 
         DB::transaction(function () use ($usuario) {
         $school = Schools::create([
+            'estado' => 'activa',
             'name'        => 'Colegio Demo',
             'description' => 'Lorem ipsum dolor sit amet consectetur adipisicing elit. Animi vel, velit enim ipsam saepe eius labore, ex dolores quod aut amet ut! Accusamus exercitationem praesentium laboriosam dicta at architecto molestiae!',
             'user_id'     => $usuario->id,

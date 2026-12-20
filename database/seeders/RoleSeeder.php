@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\Models\Permission;
 use App\Models\User;
 use App\Models\RoleUser;
 
@@ -25,6 +26,18 @@ class RoleSeeder extends Seeder
         $role->name         = "Colegio";
         $role->display_name = ucwords('Colegio');
         $role->save();
+        if (Permission::where('name', 'invitar perfiles institucionales')->where('guard_name', 'web')->exists()) {
+            $role->givePermissionTo('invitar perfiles institucionales');
+        }
+        if (Permission::where('name', 'gestionar vigencia de perfiles')->where('guard_name', 'web')->exists()) {
+            $role->givePermissionTo('gestionar vigencia de perfiles');
+        }
+        if (Permission::where('name', 'gestionar responsabilidades de alumnos')->where('guard_name', 'web')->exists()) {
+            $role->givePermissionTo('gestionar responsabilidades de alumnos');
+        }
+        if (Permission::where('name', 'administrar institución')->where('guard_name', 'web')->exists()) {
+            $role->givePermissionTo('administrar institución');
+        }
 
         $role               = new Role();
         $role->name         = "Docente";

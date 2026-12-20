@@ -10,7 +10,20 @@ class Schools extends Model
     use HasFactory;
 
     protected $table    = 'schools';
-    protected $fillable = ['name', 'description', 'image_profile', 'user_id'];
+    protected $fillable = ['name', 'description', 'image_profile', 'user_id', 'estado'];
+    protected $casts = ['is_active' => 'boolean', 'version_institucional' => 'integer'];
+    protected $attributes = ['estado' => 'suspendida', 'is_active' => false, 'version_institucional' => 1];
+
+    public function setEstadoAttribute(string $estado): void
+    {
+        $this->attributes['estado'] = $estado;
+        $this->attributes['is_active'] = $estado === 'activa';
+    }
+
+    public function estaOperativa(): bool
+    {
+        return $this->estado === 'activa' && $this->is_active;
+    }
 
 
     /**

@@ -16,6 +16,8 @@ class InstitutionContextService
     public const SESSION_SCHOOL = 'institution_context.school_id';
     public const SESSION_ROLE = 'institution_context.role_id';
     public const SESSION_TOKEN = 'institution_context.token';
+    public const SESSION_PERIOD = 'institution_context.role_period_id';
+    public const SESSION_VERSION = 'institution_context.institution_version';
 
     public function contextosValidos(User $user): Collection
     {
@@ -24,13 +26,15 @@ class InstitutionContextService
             ->with(['school', 'periods', 'rolePeriods.role'])
             ->get()
             ->filter(function (SchoolUser $membership) {
-                return $this->membresiaVigente($membership);
+                return $membership->school->estaOperativa() && $this->membresiaVigente($membership);
             })
             ->flatMap(function (SchoolUser $membership) use ($user) {
                 return $membership->rolePeriods
                     ->filter(function (SchoolUserRolePeriod $period) use ($membership, $user) {
                         return $period->status === SchoolUserRolePeriod::ESTADO_ACTIVA
                             && SchoolUserRolePeriod::estaVigenteAhora($period->starts_at, $period->ends_at)
+                            && $this->perfilVigente($membership, $period->role->name)
+                            && ($period->role->name !== 'Padre' || $this->responsabilidadVigente($membership, $period->id))
                             && (int) $period->role->team_id === (int) $membership->school_id
                             && DB::table('model_has_roles')
                                 ->where('team_id', $membership->school_id)
@@ -46,6 +50,8 @@ class InstitutionContextService
                             'role_id' => (int) $period->role_id,
                             'role' => $period->role,
                             'membership_id' => (int) $membership->id,
+                            'role_period_id' => (int) $period->id,
+                            'institution_version' => (int) $membership->school->version_institucional,
                         ];
                     });
             })
@@ -64,7 +70,9 @@ class InstitutionContextService
         return $this->contextosValidos($user)
             ->first(function (array $contexto) use ($schoolId, $roleId) {
                 return (int) $contexto['school_id'] === (int) $schoolId
-                    && (int) $contexto['role_id'] === (int) $roleId;
+                    && (int) $contexto['role_id'] === (int) $roleId
+                    && (int) session(self::SESSION_PERIOD) === $contexto['role_period_id']
+                    && (int) session(self::SESSION_VERSION) === $contexto['institution_version'];
             });
     }
 
@@ -74,6 +82,8 @@ class InstitutionContextService
             self::SESSION_SCHOOL => $contexto['school_id'],
             self::SESSION_ROLE => $contexto['role_id'],
             self::SESSION_TOKEN => bin2hex(random_bytes(32)),
+            self::SESSION_PERIOD => $contexto['role_period_id'] ?? null,
+            self::SESSION_VERSION => $contexto['institution_version'] ?? null,
         ]);
     }
 
@@ -83,6 +93,8 @@ class InstitutionContextService
             self::SESSION_SCHOOL,
             self::SESSION_ROLE,
             self::SESSION_TOKEN,
+            self::SESSION_PERIOD,
+            self::SESSION_VERSION,
         ]);
     }
 
@@ -146,6 +158,21 @@ class InstitutionContextService
         return $membership->periods->contains(function ($periodo) {
             return $periodo->status === \App\Models\SchoolUserPeriod::ESTADO_ACTIVA
                 && \App\Models\SchoolUserPeriod::estaVigenteAhora($periodo->starts_at, $periodo->ends_at);
+        });
+    }
+
+    private function perfilVigente(SchoolUser $membership, string $rol): bool
+    {
+        $perfil = $rol === 'Alumno' ? $membership->student : ($rol === 'Docente' ? $membership->docente : null);
+        if (!$perfil) { return true; }
+        return $perfil->periodoAbierto()->where('estado', 'activa')->where('inicio', '<=', now())->exists();
+    }
+
+    private function responsabilidadVigente(SchoolUser $membership, int $periodo): bool
+    {
+        if (!DB::table('roles_responsabilidades')->where('role_period_id', $periodo)->exists()) { return true; }
+        return \App\Models\ResponsabilidadAlumno::where('school_user_id', $membership->id)->get()->contains(function ($r) {
+            return app(ResponsabilidadAlumnoService::class)->efectiva($r, false);
         });
     }
 }

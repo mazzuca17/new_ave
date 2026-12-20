@@ -3,6 +3,7 @@
 
      <div class="container-fluid">
          <ul class="navbar-nav topbar-nav ml-md-auto align-items-center">
+             @auth
              <li class="nav-item dropdown hidden-caret">
                  <a class="nav-link" data-toggle="dropdown" href="#" aria-expanded="false">
                      <i class="fas fa-layer-group"></i>
@@ -53,11 +54,13 @@
                              </div>
                          </div>
                      </li>
+                     @if ($rolEncabezado === 'Superadmin' || ($contextoNavegacion && (int) Auth::user()->school_id === (int) $contextoNavegacion['school_id']))
                      <li>
                          <a class="see-all" href="{{ route('notifications.index') }}">
                              Ver todas las notificaciones <i class="fa fa-angle-right"></i>
                          </a>
                      </li>
+                     @endif
                  </ul>
              </li>
              <!-- Fin Notificaciones -->
@@ -72,6 +75,10 @@
                      <div class="dropdown-user-scroll scrollbar-outer">
                          <li>
                              <div class="dropdown-divider"></div>
+                             <a class="dropdown-item" href="{{ route('institution.context.index') }}">Mis perfiles</a>
+                             <a class="dropdown-item" href="{{ route('invitaciones.index') }}"><i class="fas fa-envelope mr-2" aria-hidden="true"></i>Mis invitaciones</a>
+                             <a class="dropdown-item" href="{{ route('responsabilidades.index') }}"><i class="fas fa-users mr-2" aria-hidden="true"></i>Mis responsabilidades y consentimientos</a>
+                             <a class="dropdown-item" href="{{ route('designaciones.index') }}"><i class="fas fa-user-shield mr-2" aria-hidden="true"></i>Mis designaciones administrativas</a>
                              <a class="dropdown-item" href="../ayuda.html">Ayuda</a>
                              <div class="dropdown-divider"></div>
                              <a class="dropdown-item" href="{{ route('logout') }}"
@@ -88,6 +95,9 @@
                  </ul>
              </li>
              <!-- FIN Sección perfil -->
+             @else
+                 <li class="nav-item"><a class="nav-link" href="{{ route('login') }}">Iniciar sesión</a></li>
+             @endauth
          </ul>
      </div>
  </nav>

@@ -1,4 +1,8 @@
-@extends('layouts.app')
+@extends(Auth::check() ? 'layouts.global' : 'layouts.app')
+
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/presentacion-ave01307.css') }}">
+@endpush
 
 @section('content')
 <div class="container">

@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Schools;
 
 use App\Http\Controllers\Controller;
 use App\Models\Alumnos;
+use App\Models\AcademicYearCourses;
 use App\Models\Cursos;
 use App\Models\Students;
 use App\Models\SchoolUser;
 use App\Models\SchoolUserPeriod;
 use App\Models\User;
 use App\Services\InstitutionRoleService;
+use App\Services\IdentidadPersonalService;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Carbon;
@@ -17,6 +19,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Request;
+use Illuminate\Validation\ValidationException;
 use Yajra\DataTables\Facades\DataTables;
 
 class AlumnosController extends Controller
@@ -33,7 +36,7 @@ class AlumnosController extends Controller
 
     public function getData()
     {
-        $students = Students::with('user', 'curso')->where('school_id', Auth::user()->school->id);
+        $students = $this->alumnosDeInstitucion();
 
         return DataTables::of($students)
             ->addColumn('name', function ($student) {
@@ -42,17 +45,11 @@ class AlumnosController extends Controller
             ->addColumn('last_name', function ($student) {
                 return $student->user->last_name;
             })
-            ->addColumn('modalidad', function ($student) {
-                return $student->modalidad;
-            })
-            ->addColumn('curso_name', function ($student) {
-                return $student->curso->name;
-            })
-            ->addColumn('modalidad', function ($student) {
-                return $student->curso->modalidad;
-            })
-            ->addColumn('condition', function ($student) {
-                return ucfirst($student->condition);
+            ->addColumn('inscripciones', function ($student) {
+                return $student->inscripciones->map(function ($inscripcion) {
+                    return optional($inscripcion->academicYearCourse->Cursos)->name.' — '
+                        .optional($inscripcion->academicYearCourse->AcademicYear)->name.': '.ucfirst($inscripcion->status);
+                })->implode(' | ');
             })
             ->addColumn('actions', function ($student) {
                 return '
@@ -62,56 +59,81 @@ class AlumnosController extends Controller
                 <a href="' . route('school.alumnos.edit', $student->id) . '" class="btn btn-warning btn-sm">
                     <i class="fas fa-edit"></i> Editar
                 </a>
-                <button class="btn btn-danger btn-sm delete-alumno" data-id="' . $student->id . '">
-                    <i class="fas fa-trash-alt"></i> Eliminar
-                </button>
+                <a class="btn btn-secondary btn-sm" href="' . route('school.perfiles.vigencia.show', ['alumno', $student->id]) . '">Gestionar vigencia</a>
             ';
             })
             ->rawColumns(['actions'])
             ->make(true);
     }
 
-    public function showFormNew()
+    public function showFormNew(HttpRequest $request)
     {
-        $cursos = Cursos::where('school_id', Auth::user()->school->id)->get();
+        $schoolId = $request->attributes->get('institution_context')['school_id'];
+        $cursos = AcademicYearCourses::with(['Cursos', 'AcademicYear'])
+            ->whereHas('Cursos', function ($query) use ($schoolId) {
+                $query->where('school_id', $schoolId);
+            })
+            ->whereHas('AcademicYear', function ($query) use ($schoolId) {
+                $query->where('school_id', $schoolId);
+            })->get();
 
         return view('school.alumnos.create', compact('cursos'));
     }
 
     public function store(HttpRequest $request)
     {
+        $request->validate(['tipo_alta' => 'sometimes|in:nueva,existente']);
+        if ($request->input('tipo_alta') === 'existente') {
+            return app(\App\Http\Controllers\InvitacionInstitucionalController::class)->solicitarPerfil($request, 'Alumno');
+        }
+        $identidad = app(IdentidadPersonalService::class);
+        $identidad->prepararDocumento($request);
         // Validación de los datos
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'last_name' => 'required|string|max:255',
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
-            'dni' => 'required|string|max:20|unique:students,dni',
             'fecha_nacimiento' => 'nullable|date',
             'genero' => 'nullable|string|in:masculino,femenino,otro',
             'direccion' => 'nullable|string|max:255',
             'telefono' => 'nullable|string|max:20',
             'nacionalidad' => 'nullable|string|max:50',
-            'curso_id' => 'required',
-            'condition' => 'required|string|in:regular,aprobado,finales',
+            'academic_year_course_id' => 'required|integer',
+            'curso_id' => 'prohibited',
+            'condition' => 'prohibited',
+            'estado_matricula' => 'prohibited',
+            'anio_ingreso' => 'nullable|integer|between:1901,2155',
             'image_profile' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'nombre_tutor' => 'nullable|string|max:255',
             'telefono_tutor' => 'nullable|string|max:20',
             'alergias' => 'nullable|string|max:500',
             'seguro_medico' => 'nullable|string|max:255',
             'contacto_emergencia' => 'nullable|string|max:20',
-        ]);
+        ], $identidad->reglasDocumento()), ['email.unique' => 'No se pudo completar el alta con los datos informados. Podés solicitar una vinculación con aceptación del titular.']);
 
-        $schoolId = Auth::user()->school->id;
-        DB::transaction(function () use ($request, $validated, $schoolId) {
-        $user = User::create([
+        $schoolId = $request->attributes->get('institution_context')['school_id'];
+        DB::transaction(function () use ($request, $validated, $schoolId, $identidad) {
+        $cursoCiclo = AcademicYearCourses::whereHas('Cursos', function ($query) use ($schoolId) {
+            $query->where('school_id', $schoolId);
+        })->whereHas('AcademicYear', function ($query) use ($schoolId) {
+            $query->where('school_id', $schoolId);
+        })->lockForUpdate()->find($validated['academic_year_course_id']);
+
+        if (!$cursoCiclo) {
+            throw ValidationException::withMessages([
+                'academic_year_course_id' => 'El curso y ciclo lectivo seleccionados no pertenecen a la institución activa.',
+            ]);
+        }
+
+        $user = $identidad->crearUsuario(array_merge([
             'name'       => $validated['name'],
             'last_name'  => $validated['last_name'],
             'email'      => $validated['email'],
-            'password'   => bcrypt('Soporte2011'),
+            'password'   => bcrypt(bin2hex(random_bytes(32))),
             'school_id'  => $schoolId,
             'created_at' => Carbon::now(),
             'updated_at' => Carbon::now()
-        ]);
+        ], $identidad->datosGlobales($validated)));
 
         $membership = SchoolUser::create([
             'user_id' => $user->id,
@@ -134,29 +156,26 @@ class AlumnosController extends Controller
 
         // Creación del nuevo alumno
         $student = new Students();
+        $student->school_user_id   = $membership->id;
         $student->user_id          = $user->id;
         $student->school_id        = $schoolId;
-        $student->dni              = $validated['dni'];
-        $student->fecha_nacimiento = $validated['fecha_nacimiento'];
-        $student->genero           = $validated['genero'];
-        $student->direccion        = $validated['direccion'];
-        $student->telefono         = $validated['telefono'];
-        $student->nacionalidad     = $validated['nacionalidad'];
-        $student->curso_id         = $validated['curso_id'];
-        $student->condition        = $validated['condition'];
-        $student->anio_ingreso     = $request->get('anio_ingreso');
-        $student->estado_matricula = $request->get('estado_matricula');
+        $student->anio_ingreso     = $validated['anio_ingreso'] ?? null;
         // Datos del tutor
-        $student->nombre_tutor   = $validated['nombre_tutor'];
-        $student->telefono_tutor = $validated['telefono_tutor'];
+        $student->nombre_tutor   = $validated['nombre_tutor'] ?? null;
+        $student->telefono_tutor = $validated['telefono_tutor'] ?? null;
 
         // Información médica
-        $student->alergias = $validated['alergias'];
-        $student->seguro_medico = $validated['seguro_medico'];
-        $student->contacto_emergencia = $validated['contacto_emergencia'];
+        $student->alergias = $validated['alergias'] ?? null;
+        $student->seguro_medico = $validated['seguro_medico'] ?? null;
+        $student->contacto_emergencia = $validated['contacto_emergencia'] ?? null;
 
         // Guardar el alumno en la base de datos
         $student->save();
+
+        $student->inscripciones()->create([
+            'academic_year_course_id' => $cursoCiclo->id,
+            'status' => 'cursando',
+        ]);
 
         // Redirigir con un mensaje de éxito
         });
@@ -167,73 +186,31 @@ class AlumnosController extends Controller
 
     public function showFormEdit(int $alumno_id)
     {
-        $alumno = Students::with('user', 'curso')->findOrFail($alumno_id);
-
-        // Obtener todos los cursos para mostrarlos en el select
-        $cursos = Cursos::all();
-
-        // Retornar la vista con los datos del alumno y los cursos
-        return view('school.alumnos.edit', compact('alumno', 'cursos'));
+        $alumno = $this->alumnosDeInstitucion()->findOrFail($alumno_id);
+        return view('school.alumnos.edit', compact('alumno'));
     }
 
     public function saveEdit(HttpRequest $request)
     {
-        // Validación de los datos
-        $request->validate([
-            'last_name' => 'required|string|max:255',
-            'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255',
-            'dni' => 'required|string|max:20',
-            'fecha_nacimiento' => 'nullable|date',
-            'genero' => 'nullable|string|in:masculino,femenino,otro',
-            'direccion' => 'nullable|string|max:255',
-            'telefono' => 'nullable|string|max:20',
-            'nacionalidad' => 'nullable|string|max:50',
-            'curso_id' => 'required|exists:cursos,id',
-            'condition' => 'required|string|in:regular,aprobado,finales',
-            'image_profile' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+        $request->validate(['student_id' => 'required|integer']);
+        $alumno = $this->alumnosDeInstitucion()->findOrFail($request->student_id);
+        app(IdentidadPersonalService::class)->protegerDatosGlobales($request, $alumno->user);
+        $validated = $request->validate([
+            'curso_id' => 'prohibited',
+            'academic_year_course_id' => 'prohibited',
+            'condition' => 'prohibited',
+            'estado_matricula' => 'prohibited',
+            'status' => 'prohibited',
+            'anio_ingreso' => 'sometimes|nullable|integer|between:1901,2155',
             'nombre_tutor' => 'nullable|string|max:255',
             'telefono_tutor' => 'nullable|string|max:20',
             'alergias' => 'nullable|string',
             'seguro_medico' => 'nullable|string|max:255',
             'contacto_emergencia' => 'nullable|string|max:255',
         ]);
-
-        // Obtener el alumno por su ID
-        $alumno = Students::findOrFail($request->get('student_id'));
-        $user   = User::findOrFail($alumno->user_id);
-
-        // Actualizar los datos del alumno
-        $user->last_name = $request->last_name;
-        $user->name = $request->name;
-        $user->email = $request->email;
-
-        $alumno->dni = $request->dni;
-        $alumno->fecha_nacimiento = $request->fecha_nacimiento;
-        $alumno->genero = $request->genero;
-        $alumno->direccion = $request->direccion;
-        $alumno->telefono = $request->telefono;
-        $alumno->nacionalidad = $request->nacionalidad;
-        $alumno->curso_id = $request->curso_id;
-        $alumno->condition = $request->condition;
-        $alumno->nombre_tutor = $request->nombre_tutor;
-        $alumno->telefono_tutor = $request->telefono_tutor;
-        $alumno->alergias = $request->alergias;
-        $alumno->seguro_medico = $request->seguro_medico;
-        $alumno->contacto_emergencia = $request->contacto_emergencia;
-
-        // Si se sube una nueva foto de perfil, la guardamos
-        if ($request->hasFile('image_profile')) {
-            $imageName = time() . '.' . $request->image_profile->extension();
-            $request->image_profile->move(public_path('images/alumnos'), $imageName);
-            $alumno->image_profile = $imageName;
-        }
-
-        // Guardamos los cambios
-        $alumno->save();
-        $user->save();
-
-        // Redirigir con un mensaje de éxito
+        DB::transaction(function () use ($alumno, $validated) {
+            $alumno->fill($validated)->save();
+        });
         return redirect()->route('school.alumnos.index')->with('success', 'Alumno actualizado correctamente.');
     }
 
@@ -245,17 +222,23 @@ class AlumnosController extends Controller
      */
     public function destroy(int $id)
     {
-        return response()->json([
-            'message' => 'La baja institucional de alumnos se encuentra temporalmente bloqueada para preservar la identidad y el historial académico.',
-        ], 409);
+        return response()->json(app(\App\Services\VigenciaPerfilService::class)->operar(request(), 'alumno', $id, 'baja'));
     }
 
     public function showProfile(int $user_student_id)
     {
         // Buscar el alumno por ID
-        $alumno = Students::findOrFail($user_student_id);
+        $alumno = $this->alumnosDeInstitucion()->findOrFail($user_student_id);
 
         // Devolver la vista con los datos del alumno
         return view('school.alumnos.profile', compact('alumno'));
+    }
+
+    private function alumnosDeInstitucion()
+    {
+        $schoolId = request()->attributes->get('institution_context')['school_id'] ?? null;
+        abort_unless($schoolId, 403);
+        return Students::with(['user', 'inscripciones.academicYearCourse.Cursos', 'inscripciones.academicYearCourse.AcademicYear'])
+            ->where('school_id', $schoolId);
     }
 }

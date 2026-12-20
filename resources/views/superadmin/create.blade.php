@@ -1,64 +1,38 @@
 @extends('layouts.app_system')
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/presentacion-ave01307.css') }}">
+@endpush
 
 @section('content')
-    <div class="content">
-        <div class="page-inner mt--20">
-            <div class="container">
-                <div class="row">
-                    <div class="col-md-8 ml-auto mr-auto">
-                        @if (session('status'))
-                            <div class="alert alert-success">
-                                {{ session('status') }}
-                            </div>
-                        @endif
-                        <div class="card">
-                            <div class="card-header">
-                                <div class="card-title">Crear establecimiento.</div>
-                            </div>
-                            <form action="{{ route('admin.schools.store') }}" method="POST" enctype="multipart/form-data">
+    <div class="content ave-presentacion">
+        <div class="page-inner">
+            <div class="row justify-content-center">
+                <div class="col-12">
+                    <div class="page-header mb-4">
+                        <h4 class="page-title">Crear institución</h4>
+                    </div>
+                    <div class="card">
+                        <div class="card-body">
+                            @include('partials.mensajes')
+                            <p>La institución se crea suspendida, sin cuentas personales ni contraseñas automáticas. Requiere configuración y un administrador operativo para activarse.</p>
+                            <form method="POST" action="{{ route('admin.schools.store') }}" class="mb-3">
                                 @csrf
-                                <input type="hidden" name="_token" value="{{ csrf_token() }}" />
-
-                                <div class="card-body">
-                                    <div class="row">
-                                        <div class="col-md-3 col-lg-4">
-
-                                        </div>
-                                        <div class="col-md-12">
-                                            <div class="form-group">
-                                                <label id="name_school" class="mb-3"><b>Nombre del
-                                                        establecimiento</b></label>
-                                                <input class="form-control" name="name_school" type="text"
-                                                    placeholder="Nombre del establecimiento" required>
-                                            </div>
-
-                                            <div class="form-group">
-                                                <label id="email" class="mb-3"><b>Email del
-                                                        establecimiento</b></label>
-                                                <input class="form-control" name="email" type="email"
-                                                    placeholder="Email del establecimiento" required>
-                                            </div>
-
-                                            <div class="form-group">
-                                                <label id="description" class="mb-3"><b>Descripción del
-                                                        establecimiento</b></label>
-                                                <input class="form-control" name="description" type="text"
-                                                    placeholder="Descripción del establecimiento" required>
-                                            </div>
-
-                                        </div>
-
-                                    </div>
-                                    <div class="card-action">
-                                        <button class="btn btn-success" name="submit">Guardar</button>
-                                        <a href="{{ route('admin.dashboard') }}" class="btn btn-danger">Cancelar</a>
-                                    </div>
+                                @include('invitaciones.contexto')
+                                <div class="form-group">
+                                    <label for="name_school">Nombre institucional</label>
+                                    <input id="name_school" name="name_school" required maxlength="255" class="form-control">
+                                </div>
+                                <div class="form-group">
+                                    <label for="description">Descripción</label>
+                                    <textarea id="description" name="description" required maxlength="10000" class="form-control">
+                                    </textarea>
+                                </div>
+                                <button class="btn btn-primary mt-3">Crear institución suspendida</button>
                             </form>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
-
     </div>
 @endsection

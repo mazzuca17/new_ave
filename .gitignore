@@ -4,8 +4,16 @@
 /storage/*.key
 /vendor
 .env
-.env.backup
-.phpunit.result.cache
+.env.*
+!.env.example
+/auth.json
+/.aws/credentials
+/.phpunit.result.cache
+/.phpunit.cache/
+/coverage/
+/junit.xml
+/test-results/
+/.php-cs-fixer.cache
 docker-compose.override.yml
 Homestead.json
 Homestead.yaml
@@ -13,3 +21,6 @@ npm-debug.log
 yarn-error.log
 /.idea
 /.vscode
+
+# Archivos temporales locales de Git
+/FETCH_HEAD

@@ -34,6 +34,17 @@ class SchoolUserRolePeriod extends Model
     public const ESTADO_REVOCADA = 'revocada';
     public const ESTADO_FINALIZADA = 'finalizada';
 
+    protected static function booted()
+    {
+        static::updating(function ($periodo) {
+            if ($periodo->getOriginal('status') === self::ESTADO_ACTIVA
+                && ($periodo->isDirty('status') || ($periodo->isDirty('ends_at') && $periodo->ends_at && $periodo->ends_at->lte(now()))
+                    || ($periodo->isDirty('starts_at') && $periodo->starts_at && $periodo->starts_at->gt(now())))) {
+                app(\App\Services\CicloInstitucionalService::class)->protegerAdministrador($periodo->membership, $periodo->role_id);
+            }
+        });
+    }
+
     public function membership()
     {
         return $this->belongsTo(SchoolUser::class, 'school_user_id');
@@ -78,7 +89,7 @@ class SchoolUserRolePeriod extends Model
 
     public static function estaVigenteAhora(?Carbon $startsAt, ?Carbon $endsAt): bool
     {
-        return (!$startsAt || $startsAt->lte(now())) && (!$endsAt || $endsAt->gte(now()));
+        return (!$startsAt || $startsAt->lte(now())) && (!$endsAt || $endsAt->gt(now()));
     }
 
     public static function seSolapan(?Carbon $inicioA, ?Carbon $finA, ?Carbon $inicioB, ?Carbon $finB): bool
@@ -88,7 +99,7 @@ class SchoolUserRolePeriod extends Model
         $finA = $finA ?: Carbon::create(9999, 12, 31);
         $finB = $finB ?: Carbon::create(9999, 12, 31);
 
-        return $inicioA->lte($finB) && $inicioB->lte($finA);
+        return $inicioA->lt($finB) && $inicioB->lt($finA);
     }
 
     private static function fecha($value): ?Carbon

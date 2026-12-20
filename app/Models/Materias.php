@@ -32,7 +32,7 @@ class Materias extends Model
 
     public function materiasprofesores()
     {
-        return $this->hasMany(MateriasProf::class, 'subject_courses_id');
+        return $this->hasMany(MateriasProf::class, 'subject_courses_id')->whereNull('finalizada_at');
     }
 
 

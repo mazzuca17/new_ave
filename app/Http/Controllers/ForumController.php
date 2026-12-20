@@ -229,7 +229,9 @@ class ForumController extends Controller
 
         if (app(InstitutionContextService::class)->rolActivo($user) === 'Docente') {
             return DB::table('subject_teacher as st')
+                ->whereNull('st.finalizada_at')
                 ->join('profesors as p', 'p.id', '=', 'st.teacher_id')
+                ->where('p.school_id', $user->school_id)
                 ->where('p.user_id', $user->id)
                 ->pluck('st.subject_courses_id')
                 ->unique()
@@ -251,7 +253,9 @@ class ForumController extends Controller
     private function getForumUsers(Forum $forum)
     {
         $teacherUserIds = DB::table('subject_teacher as st')
+            ->whereNull('st.finalizada_at')
             ->join('profesors as p', 'p.id', '=', 'st.teacher_id')
+            ->where('p.school_id', $forum->school_id)
             ->where('st.subject_courses_id', $forum->materia_id)
             ->pluck('p.user_id');
 

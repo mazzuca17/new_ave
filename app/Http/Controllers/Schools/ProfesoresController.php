@@ -8,6 +8,7 @@ use App\Models\SchoolUser;
 use App\Models\SchoolUserPeriod;
 use App\Models\User;
 use App\Services\InstitutionRoleService;
+use App\Services\IdentidadPersonalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -33,7 +34,7 @@ class ProfesoresController extends Controller
 
     public function getData()
     {
-        $profesors = Profesors::with('user', 'subjects')->where('school_id', Auth::user()->school->id);
+        $profesors = $this->docentesDeInstitucion()->with('subjects');
 
         return DataTables::of($profesors)
             ->addColumn('name', function ($prof) {
@@ -56,9 +57,7 @@ class ProfesoresController extends Controller
             <a href="' . route('school.docentes.edit', $prof->id) . '" class="btn btn-warning btn-sm">
                 <i class="fas fa-edit"></i> Editar
             </a>
-            <button class="btn btn-danger btn-sm delete-docente" data-id="' . $prof->id . '">
-                <i class="fas fa-trash-alt"></i> Eliminar
-            </button>
+            <a class="btn btn-secondary btn-sm" href="' . route('school.perfiles.vigencia.show', ['docente', $prof->id]) . '">Gestionar vigencia</a>
         ';
             })
             ->rawColumns(['actions'])
@@ -72,31 +71,36 @@ class ProfesoresController extends Controller
 
     public function saveNewDocente(Request $request)
     {
+        $request->validate(['tipo_alta' => 'sometimes|in:nueva,existente']);
+        if ($request->input('tipo_alta') === 'existente') {
+            return app(\App\Http\Controllers\InvitacionInstitucionalController::class)->solicitarPerfil($request, 'Docente');
+        }
+        $identidad = app(IdentidadPersonalService::class);
+        $identidad->prepararDocumento($request);
         // Validación de los datos
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'last_name'        => 'required|string|max:255',
             'name'             => 'required|string|max:255',
             'email'            => 'required|email|unique:users,email',
-            'dni'              => 'required|string|max:20|unique:profesors,dni',
             'fecha_nacimiento' => 'nullable|date',
             'genero'           => 'nullable|string|in:masculino,femenino,otro',
             'direccion'        => 'nullable|string|max:255',
             'telefono'         => 'nullable|string|max:20',
             'nacionalidad'     => 'nullable|string|max:50',
             'profile_photo'    => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-        ]);
+        ], $identidad->reglasDocumento()), ['email.unique' => 'No se pudo completar el alta con los datos informados. Podés solicitar una vinculación con aceptación del titular.']);
 
-        $schoolId = Auth::user()->school->id;
-        DB::transaction(function () use ($request, $validated, $schoolId) {
-        $user = User::create([
+        $schoolId = $request->attributes->get('institution_context')['school_id'];
+        DB::transaction(function () use ($request, $validated, $schoolId, $identidad) {
+        $user = $identidad->crearUsuario(array_merge([
             'name'       => $validated['name'],
             'last_name'  => $validated['last_name'],
             'email'      => $validated['email'],
-            'password'   => bcrypt('Soporte2011'),
+            'password'   => bcrypt(bin2hex(random_bytes(32))),
             'school_id'  => $schoolId,
             'created_at' => Carbon::now(),
             'updated_at' => Carbon::now()
-        ]);
+        ], $identidad->datosGlobales($validated)));
 
         $membership = SchoolUser::create([
             'user_id' => $user->id,
@@ -120,14 +124,9 @@ class ProfesoresController extends Controller
 
         // Creación del nuevo docente
         $prof = new Profesors();
+        $prof->school_user_id   = $membership->id;
         $prof->user_id          = $user->id;
         $prof->school_id        = $schoolId;
-        $prof->dni              = $validated['dni'];
-        $prof->fecha_nacimiento = $validated['fecha_nacimiento'];
-        $prof->genero           = $validated['genero'];
-        $prof->direccion        = $validated['direccion'];
-        $prof->telefono         = $validated['telefono'];
-        $prof->nacionalidad     = $validated['nacionalidad'];
 
 
 
@@ -142,7 +141,7 @@ class ProfesoresController extends Controller
 
     public function showFormEdit(int $docente_id)
     {
-        $docente = Profesors::with('user')->findOrFail($docente_id);
+        $docente = $this->docentesDeInstitucion()->findOrFail($docente_id);
 
         // Retornar la vista con los datos del docente
         return view('school.profesors.edit', compact('docente'));
@@ -150,79 +149,13 @@ class ProfesoresController extends Controller
 
     public function saveEdit(Request $request)
     {
-
-        try {
-            $prof = Profesors::findOrFail($request->get('profesor_id'));
-            $user = User::findOrFail($prof->user_id);
-            // Validación
-            $validated = $request->validate([
-                'last_name'        => 'required|string|max:255',
-                'name'             => 'required|string|max:255',
-                'email'            => 'required|email|unique:users,email,' . $user->id,
-                'dni'              => 'required|string|max:20|unique:profesors,dni,' . $prof->id,
-                'fecha_nacimiento' => 'nullable|date',
-                'genero'           => 'nullable|string|in:masculino,femenino,otro',
-                'direccion'        => 'nullable|string|max:255',
-                'telefono'         => 'nullable|string|max:20',
-                'nacionalidad'     => 'nullable|string|max:50',
-                'profile_photo'    => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-            ]);
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            Log::debug($e->getMessage());
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'status' => 'error',
-                    'message' => 'Errores de validación',
-                    'errors' => $e->errors()
-                ], 422);
-            }
-
-            return redirect()->back()
-                ->withErrors($e->errors())
-                ->withInput();
-        }
-
-        Log::debug("DFSDSD");
-
-        // Asignar datos al usuario
-        $user->fill([
-            'last_name' => $request->last_name,
-            'name'      => $request->name,
-            'email'     => $request->email,
-        ]);
-
-        // Asignar datos al profesor
-        $prof->fill([
-            'dni'                 => $request->dni,
-            'fecha_nacimiento'    => $request->fecha_nacimiento,
-            'genero'              => $request->genero,
-            'direccion'           => $request->direccion,
-            'telefono'            => $request->telefono,
-            'nacionalidad'        => $request->nacionalidad,
-            'curso_id'            => $request->curso_id,
-            'condition'           => $request->condition,
-            'nombre_tutor'        => $request->nombre_tutor,
-            'telefono_tutor'      => $request->telefono_tutor,
-            'alergias'            => $request->alergias,
-            'seguro_medico'       => $request->seguro_medico,
-            'contacto_emergencia' => $request->contacto_emergencia,
-        ]);
-
-        // Procesar imagen si se carga
-        if ($request->hasFile('profile_photo')) {
-            $imagePath = $request->file('profile_photo')->store('profile_images', 'public');
-            $user->image_profile = $imagePath;
-        }
-
-        // Guardar ambos modelos
-        $user->save();
-        $prof->save();
+        $request->validate(['profesor_id' => 'required|integer']);
+        $prof = $this->docentesDeInstitucion()->findOrFail($request->profesor_id);
+        app(IdentidadPersonalService::class)->protegerDatosGlobales($request, $prof->user);
 
         return redirect()->route('school.docentes.index')
-            ->with('success', 'Docente actualizado correctamente.');
+            ->with('success', 'Los datos globales del docente se conservaron sin cambios.');
     }
-
-
 
     /**
      * destroy
@@ -232,17 +165,21 @@ class ProfesoresController extends Controller
      */
     public function destroy(int $id)
     {
-        return response()->json([
-            'message' => 'La baja institucional de docentes se encuentra temporalmente bloqueada para preservar la identidad y el historial laboral.',
-        ], 409);
+        return response()->json(app(\App\Services\VigenciaPerfilService::class)->operar(request(), 'docente', $id, 'baja'));
     }
 
     public function showProfile(int $user_prof_id)
     {
         // Buscar el  por ID
-        $prof = Profesors::with('user')->findOrFail($user_prof_id);
-        Log::debug($prof);
+        $prof = $this->docentesDeInstitucion()->findOrFail($user_prof_id);
         // Devolver la vista con los datos del pro$prof
         return view('school.profesors.profile.index', compact('prof'));
+    }
+
+    private function docentesDeInstitucion()
+    {
+        $schoolId = request()->attributes->get('institution_context')['school_id'] ?? null;
+        abort_unless($schoolId, 403);
+        return Profesors::with('user')->where('school_id', $schoolId);
     }
 }
