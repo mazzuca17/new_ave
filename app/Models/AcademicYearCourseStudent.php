@@ -12,7 +12,8 @@ class AcademicYearCourseStudent extends Model
 
     protected $fillable = [
         'academic_year_course_id',
-        'student_id'
+        'student_id',
+        'status'
     ];
 
     public function academicYearCourse()

@@ -1,7 +1,11 @@
 @extends('layouts.app_system')
 
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/presentacion-ave01307.css') }}">
+@endpush
+
 @section('content')
-    <div class="content">
+    <div class="content ave-presentacion">
         <div class="page-inner">
             <div class="page-header">
                 <h4 class="page-title">Crear Alumno</h4>
@@ -9,6 +13,7 @@
 
             <div class="row justify-content-center">
                 <div class="col-md-10">
+                    @include('school.partials.vincular_cuenta', ['accion' => route('school.alumnos.create'), 'rol' => 'Alumno'])
                     @if (Session::has('success'))
                         <div class="alert alert-success">{{ Session::get('success') }}</div>
                     @endif
@@ -19,7 +24,8 @@
 
                     <div class="card">
                         <div class="card-header">
-                            <h5 class="card-title">Datos del Alumno</h5>
+                            <h5 class="card-title">Crear una identidad nueva para el alumno</h5>
+                            <p>Para establecer su contraseña personal, el titular debe usar <a href="{{ route('password.request') }}">Restablecer contraseña</a> con el correo informado.</p>
                         </div>
 
                         <form action="{{ route('school.alumnos.create') }}" method="POST" enctype="multipart/form-data">
@@ -47,10 +53,7 @@
                                             <input type="email" class="form-control" name="email" required>
                                         </div>
 
-                                        <div class="form-group form-group-default">
-                                            <label>DNI</label>
-                                            <input type="number" class="form-control" name="dni" required>
-                                        </div>
+                                        @include('school.partials.documento_alta')
 
                                         <div class="form-group form-group-default">
                                             <label>Fecha de Nacimiento</label>
@@ -85,13 +88,16 @@
                                         </div>
 
                                         <div class="form-group form-group-default">
-                                            <label>Curso</label>
-                                            <select class="form-control" name="curso_id">
-                                                <option value="">Seleccione el curso</option>
+                                            <label>Curso y ciclo lectivo</label>
+                                            <select class="form-control" name="academic_year_course_id" required>
+                                                <option value="">Seleccione el curso y ciclo lectivo</option>
                                                 @foreach ($cursos as $item)
-                                                    <option value="{{ $item->id }}">{{ $item->name }}</option>
+                                                    <option value="{{ $item->id }}" {{ old('academic_year_course_id') == $item->id ? 'selected' : '' }}>{{ $item->Cursos->name }} — {{ $item->AcademicYear->name }}</option>
                                                 @endforeach
                                             </select>
+                                            @error('academic_year_course_id')
+                                                <span class="invalid-feedback d-block">{{ $message }}</span>
+                                            @enderror
                                         </div>
 
                                         <div class="form-group form-group-default">
@@ -114,7 +120,7 @@
                                                                 {{ __('Elige un foto aquí') }}
                                                             </div>
                                                             <input type="file" class="form-control file d-none"
-                                                                name="profile_photo" id="profile_photo"
+                                                                name="image_profile" id="profile_photo"
                                                                 data-filename="profile_photo" accept=".jpeg,.jpg,.png">
                                                         </label>
                                                     </div>
@@ -122,7 +128,7 @@
                                                     @error('profile_photo')
                                                         <div class="row">
                                                             <span class="invalid-logo" role="alert">
-                                                                <strong class="text-danger">{{ $message }}</strong>
+                                                                <strong class="invalid-feedback d-block">{{ $message }}</strong>
                                                             </span>
                                                         </div>
                                                     @enderror
@@ -141,24 +147,6 @@
                                             <input type="year" class="form-control" name="anio_ingreso">
                                         </div>
 
-                                        <div class="form-group form-group-default">
-                                            <label>Condición</label>
-                                            <select class="form-control" name="condition">
-                                                <option value="regular">Regular</option>
-                                                <option value="aprobado">Aprobado</option>
-                                                <option value="finales">Finales</option>
-                                            </select>
-                                        </div>
-                                        <div class="form-group form-group-default">
-                                            <label>Estado Matrícula</label>
-                                            <select class="form-control" name="estado_matricula">
-                                                <option value="">Seleccione el curso</option>
-                                                <option value="inscrito">Inscrito</option>
-                                                <option value="preinscrito">Preinscrito</option>
-                                                <option value="baja">Baja</option>
-                                                <option value="egresado">Egresado</option>
-                                            </select>
-                                        </div>
                                     </div>
 
                                     {{-- Datos del Tutor --}}
@@ -196,9 +184,9 @@
                                 </div>
                             </div>
 
-                            <div class="card-footer text-right">
-                                <button class="btn btn-success">Crear Alumno</button>
-                                <a href="{{ route('school.alumnos.index') }}" class="btn btn-danger">Cancelar</a>
+                            <div class="card-footer d-flex flex-wrap justify-content-end">
+                                <button class="btn btn-success mr-2 mb-2">Crear Alumno</button>
+                                <a href="{{ route('school.alumnos.index') }}" class="btn btn-secondary mb-2">Cancelar</a>
                             </div>
                         </form>
                     </div>

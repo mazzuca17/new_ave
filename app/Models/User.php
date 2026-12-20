@@ -9,7 +9,7 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
     use HasApiTokens, HasFactory, Notifiable;
     use HasRoles;
@@ -26,6 +26,14 @@ class User extends Authenticatable
         'image_profile',
         'school_id',
         'password',
+        'numero_documento',
+        'tipo_documento',
+        'pais_documento',
+        'fecha_nacimiento',
+        'genero',
+        'direccion',
+        'telefono',
+        'nacionalidad',
     ];
 
     /**
@@ -36,6 +44,14 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'numero_documento',
+        'tipo_documento',
+        'pais_documento',
+        'fecha_nacimiento',
+        'genero',
+        'direccion',
+        'telefono',
+        'nacionalidad',
     ];
 
     /**
@@ -97,11 +113,23 @@ class User extends Authenticatable
 
     public function docente()
     {
-        return $this->hasOne(Profesors::class, 'user_id');
+        return $this->hasOne(Profesors::class, 'user_id')
+            ->where('school_id', request()->attributes->get('institution_context')['school_id'] ?? null);
     }
 
     public function student()
     {
-        return $this->hasOne(Students::class, 'user_id');
+        return $this->hasOne(Students::class, 'user_id')
+            ->where('school_id', request()->attributes->get('institution_context')['school_id'] ?? null);
+    }
+
+    public function students()
+    {
+        return $this->hasMany(Students::class, 'user_id');
+    }
+
+    public function profesors()
+    {
+        return $this->hasMany(Profesors::class, 'user_id');
     }
 }

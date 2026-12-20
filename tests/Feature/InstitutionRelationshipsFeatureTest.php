@@ -66,15 +66,23 @@ class InstitutionRelationshipsFeatureTest extends InstitutionTestCase
 
     public function test_bajas_preservan_identidad_perfil_e_historial(): void
     {
-        $alumno = new Students(['user_id' => $this->usuario->id, 'school_id' => $this->escuela->id]);
-        $alumno->dni = uniqid('alumno');
+        $this->asignarRol('Alumno', $this->membresia);
+        $alumno = new Students(['user_id' => $this->usuario->id, 'school_id' => $this->escuela->id, 'school_user_id' => $this->membresia->id]);
+        $alumno->dni = $this->usuario->numero_documento;
         $alumno->save();
-        $docente = new Profesors(['user_id' => $this->usuario->id, 'school_id' => $this->escuela->id]);
-        $docente->dni = uniqid('docente');
+        $docente = new Profesors(['user_id' => $this->usuario->id, 'school_id' => $this->escuela->id, 'school_user_id' => $this->membresia->id]);
+        $docente->dni = $this->usuario->numero_documento;
         $docente->save();
         $periodo = $this->membresia->periods()->first()->id;
-        $this->assertSame(409, app(AlumnosController::class)->destroy($alumno->id)->getStatusCode());
-        $this->assertSame(409, app(ProfesoresController::class)->destroy($docente->id)->getStatusCode());
+        $colegio = $this->asignarRol('Colegio', $this->membresia);
+        $colegio->givePermissionTo(\App\Services\VigenciaPerfilService::PERMISO);
+        $this->actingAs($this->usuario)->withSession($this->contexto($colegio));
+        foreach ([['alumnos', $alumno], ['docentes', $docente]] as [$modulo, $perfil]) {
+            $this->deleteJson(route('school.'.$modulo.'.destroy', $perfil->id), [
+                'motivo' => 'Baja institucional', 'periodo_id' => $perfil->periodos()->sole()->id,
+                'operacion_id' => (string) \Illuminate\Support\Str::uuid(), 'context_token' => str_repeat('a', 64),
+            ])->assertOk();
+        }
         $this->assertDatabaseHas('students', ['id' => $alumno->id]);
         $this->assertDatabaseHas('profesors', ['id' => $docente->id]);
         $this->assertDatabaseHas('users', ['id' => $this->usuario->id]);
@@ -144,7 +152,9 @@ class InstitutionRelationshipsFeatureTest extends InstitutionTestCase
 
     public function test_superadmin_solo_puede_usar_el_rol_global_explicito(): void
     {
-        $this->asignarRol('Superadmin', $this->membresia);
+        $institucional = Role::firstOrCreate(['name' => 'Superadmin', 'guard_name' => 'web', 'team_id' => $this->escuela->id]);
+        DB::table('model_has_roles')->insert(['role_id' => $institucional->id, 'team_id' => $this->escuela->id, 'model_type' => User::class, 'model_id' => $this->usuario->id]);
+        SchoolUserRolePeriod::crearVigencia($this->membresia, $institucional->id, ['starts_at' => now()]);
         $this->assertFalse(app(InstitutionContextService::class)->esSuperadmin($this->usuario));
         $rol = Role::firstOrCreate(['name' => 'Superadmin', 'guard_name' => 'web', 'team_id' => 0]);
         $this->usuario->assignRole($rol);

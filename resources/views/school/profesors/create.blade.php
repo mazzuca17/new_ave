@@ -1,7 +1,11 @@
 @extends('layouts.app_system')
 
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/presentacion-ave01307.css') }}">
+@endpush
+
 @section('content')
-    <div class="content">
+    <div class="content ave-presentacion">
         <div class="page-inner">
             <div class="page-header">
                 <h4 class="page-title">Crear Docente</h4>
@@ -9,6 +13,7 @@
 
             <div class="row justify-content-center">
                 <div class="col-md-10">
+                    @include('school.partials.vincular_cuenta', ['accion' => route('school.docentes.create'), 'rol' => 'Docente'])
                     @if (Session::has('success'))
                         <div class="alert alert-success">{{ Session::get('success') }}</div>
                     @endif
@@ -19,7 +24,8 @@
 
                     <div class="card">
                         <div class="card-header">
-                            <h5 class="card-title">Datos del Docente</h5>
+                            <h5 class="card-title">Crear una identidad nueva para el docente</h5>
+                            <p>Para establecer su contraseña personal, el titular debe usar <a href="{{ route('password.request') }}">Restablecer contraseña</a> con el correo informado.</p>
                         </div>
 
                         <form action="{{ route('school.docentes.create') }}" method="POST" enctype="multipart/form-data">
@@ -47,10 +53,7 @@
                                             <input type="email" class="form-control" name="email" required>
                                         </div>
 
-                                        <div class="form-group form-group-default">
-                                            <label>DNI</label>
-                                            <input type="number" class="form-control" name="dni" required>
-                                        </div>
+                                        @include('school.partials.documento_alta')
 
                                         <div class="form-group form-group-default">
                                             <label>Fecha de Nacimiento</label>
@@ -114,7 +117,7 @@
                                                     @error('profile_photo')
                                                         <div class="row">
                                                             <span class="invalid-logo" role="alert">
-                                                                <strong class="text-danger">{{ $message }}</strong>
+                                                                <strong class="invalid-feedback d-block">{{ $message }}</strong>
                                                             </span>
                                                         </div>
                                                     @enderror
@@ -126,9 +129,9 @@
 
                             </div>
 
-                            <div class="card-footer text-right">
-                                <button class="btn btn-success">Crear Docente</button>
-                                <a href="{{ route('school.docentes.index') }}" class="btn btn-danger">Cancelar</a>
+                            <div class="card-footer d-flex flex-wrap justify-content-end">
+                                <button class="btn btn-success mr-2 mb-2">Crear Docente</button>
+                                <a href="{{ route('school.docentes.index') }}" class="btn btn-secondary mb-2">Cancelar</a>
                             </div>
                         </form>
                     </div>

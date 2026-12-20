@@ -72,9 +72,9 @@ class StudentsSeeder extends Seeder
             app(InstitutionRoleService::class)->asignar($user, $membership, 'Alumno');
 
             // Crear estudiante con los nuevos campos
-            Students::create([
+            $datosPerfil = [
+                'school_user_id'    => $membership->id,
                 'user_id'           => $user->id,
-                'curso_id'          => 1,
                 'school_id'         => $school->id,
                 'dni'               => mt_rand(10000000, 99999999), // Genera un DNI aleatorio de 8 dígitos
                 'fecha_nacimiento'  => Carbon::createFromFormat('Y-m-d', '2000-' . mt_rand(1, 12) . '-' . mt_rand(1, 28)),
@@ -84,10 +84,6 @@ class StudentsSeeder extends Seeder
                 'nacionalidad'      => 'Argentina',
                 'image_profile'     => null,
                 'anio_ingreso'      => 2022,
-                'promedio'          => mt_rand(60, 100) / 10,
-                'condition'         => 'regular',
-                'estado_matricula'  => 'inscrito',
-                'beca'              => false,
                 'nombre_tutor'      => 'Tutor ' . $studentData['last_name'],
                 'telefono_tutor'    => '+54 9 11 ' . mt_rand(1000, 9999) . '-' . mt_rand(1000, 9999),
                 'alergias'          => null,
@@ -95,7 +91,13 @@ class StudentsSeeder extends Seeder
                 'contacto_emergencia' => '+54 9 11 ' . mt_rand(1000, 9999) . '-' . mt_rand(1000, 9999),
                 'created_at'        => Carbon::now(),
                 'updated_at'        => Carbon::now(),
-            ]);
+            ];
+            $user->fill(array_merge(
+                app(\App\Services\IdentidadPersonalService::class)->datosGlobales($datosPerfil),
+                ['numero_documento' => (string) $datosPerfil['dni'], 'tipo_documento' => 'dni', 'pais_documento' => 'AR']
+            ))->save();
+            foreach (array_merge(['dni'], \App\Services\IdentidadPersonalService::CAMPOS) as $campo) { unset($datosPerfil[$campo]); }
+            Students::create($datosPerfil);
             });
         }
     }

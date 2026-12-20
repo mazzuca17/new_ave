@@ -1,9 +1,12 @@
 @extends('layouts.app_system')
 
-@section('content')
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/presentacion-ave01307.css') }}">
+@endpush
 
-    <div class="content">
+@section('content')
+
+    <div class="content ave-presentacion">
         <div class="page-inner">
             <div class="page-header">
                 <h4 class="page-title">Perfil del Docente</h4>
@@ -44,7 +47,7 @@
                             <!-- Pestañas -->
                             <ul class="nav nav-tabs" id="myTab" role="tablist">
                                 <li class="nav-item" role="presentation">
-                                    <a class="nav-link active" id="datos-tab" data-bs-toggle="tab" href="#datos"
+                                    <a class="nav-link active" id="datos-tab" data-toggle="tab" href="#datos"
                                         role="tab" aria-controls="datos" aria-selected="true">Datos personales</a>
                                 </li>
                             </ul>

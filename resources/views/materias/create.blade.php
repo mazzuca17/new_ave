@@ -1,7 +1,11 @@
 @extends('layouts.app_system')
 
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/presentacion-ave01307.css') }}">
+@endpush
+
 @section('content')
-    <div class="content">
+    <div class="content ave-presentacion">
         <div class="page-inner">
             <div class="page-header">
                 <h4 class="page-title">Crear materia.</h4>
@@ -53,6 +57,16 @@
                                     </div>
 
                                     <div class="form-group form-group-default">
+                                        <label>Curso y ciclo lectivo</label>
+                                        <select class="form-control" name="academic_year_course_id" required>
+                                            <option value="">Seleccioná el curso y ciclo</option>
+                                            @foreach ($cursosCiclos as $item)
+                                                <option value="{{ $item->id }}">{{ $item->Cursos->name }} — {{ $item->AcademicYear->name }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+
+                                    <div class="form-group form-group-default">
                                         <label>Seleccionar docente</label>
                                         <select class="form-control" id="teacher-select">
                                             <option value="">Selecciona un docente</option>
@@ -72,7 +86,7 @@
 
                                     <h5 class="mt-4">Horarios de la materia</h5>
                                     <div id="horarios-wrapper">
-                                        <div class="horario-block d-flex gap-2 mb-2">
+                                        <div class="horario-block d-flex mb-2">
                                             <select name="schedules[0][day]" class="form-control" required>
                                                 <option value="">Día</option>
                                                 <option>Lunes</option>
@@ -89,8 +103,8 @@
                                     <button type="button" class="btn btn-info add-schedule mt-2">+ Agregar horario</button>
 
                                     <div class="card-action mt-4">
-                                        <button class="btn btn-success">Crear materia</button>
-                                        <a href="{{ route('school.ciclos.dashboard') }}" class="btn btn-danger">Cancelar</a>
+                                        <button class="btn btn-success mr-2 mb-2">Crear materia</button>
+                                        <a href="{{ route('school.ciclos.dashboard') }}" class="btn btn-secondary mb-2">Cancelar</a>
                                     </div>
                                 </div>
                             </form>

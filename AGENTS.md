@@ -123,3 +123,77 @@ Explicar brevemente:
 - Qué validaciones aportan evidencia del resultado.
 
 Mantener los informes y las propuestas concisos.
+
+
+## Consistencia visual y experiencia de usuario
+
+Toda interfaz nueva o modificada debe respetar la identidad
+visual y las convenciones de diseño existentes en AVE.
+
+Antes de implementar una vista, revisar los layouts, componentes,
+estilos y pantallas equivalentes del proyecto.
+
+Reutilizar los recursos existentes y evitar introducir diseños
+independientes, estilos duplicados o dependencias innecesarias.
+
+Mantener coherencia en navegación, tipografía, colores, botones,
+formularios, tablas, alertas, espaciados y estados vacíos.
+
+La consistencia visual y el comportamiento responsive forman
+parte de los criterios de aceptación de cada funcionalidad.
+
+No considerar validada una interfaz únicamente porque las
+pruebas automatizadas hayan sido aprobadas.
+
+Mantener Atlantis, Bootstrap 4.1.3, Lato, la paleta y la iconografía
+existentes, tomando las pantallas actuales de AVE como referencia.
+No modificar estilos globales de otros módulos ni incorporar nuevas
+fuentes, frameworks o dependencias para resolver diferencias visuales.
+
+Las pantallas globales y de error deben poder renderizarse sin
+institución ni rol activo; las de error, también sin sesión autenticada.
+Conservar los layouts institucionales donde se exige contexto, sin
+debilitar permisos ni modificar reglas de negocio para reutilizarlos.
+
+Registrar la revisión visual de escritorio y móvil. Si no hay navegador,
+entregar rutas y pasos de comprobación y dejar pendiente la aprobación
+visual, aunque la compilación y las pruebas automatizadas pasen.
+
+Las correcciones visuales acotadas deben usar clases o estilos limitados a las
+pantallas afectadas. Diferenciar acciones principales, secundarias y destructivas,
+separar enlaces consecutivos y presentar estados vacíos y badges consistentes.
+Reutilizar Bootstrap 4.1.3; no cargar versiones alternativas para componentes locales.
+
+Toda pantalla autenticada de AVE debe reutilizar la estructura común de navegación
+del sistema, incluyendo el encabezado completo y el sidebar funcional.
+No se permite crear encabezados alternativos ni duplicar componentes de navegación.
+Las diferencias por rol o contexto deben resolverse mediante condiciones dentro de
+los componentes compartidos, conservando su estructura visual.
+El botón hamburguesa debe abrir y cerrar el sidebar mediante el comportamiento
+original de Atlantis, tanto en escritorio como en móvil; no se permite ocultarlo
+ni reemplazarlo por un elemento decorativo en pantallas autenticadas.
+Sin contexto institucional activo, conservar el sidebar y mostrar únicamente las
+opciones globales disponibles. Con institución y rol seleccionados, mostrar además
+las opciones autorizadas correspondientes, sin modificar las reglas de acceso.
+
+
+## Metodología de trabajo
+
+Priorizar la ejecución de bloques funcionales completos en lugar de fragmentar innecesariamente las tareas.
+
+Cuando un ticket autorice expresamente el relevamiento, implementación y validación:
+
+- Ejecutar todas las etapas sin solicitar confirmaciones intermedias.
+- Aprovechar relevamientos, documentación y pruebas existentes.
+- Evitar repetir análisis que continúen vigentes.
+- Resolver directamente errores menores dentro del alcance autorizado.
+- Agrupar cambios relacionados.
+- Ejecutar pruebas focalizadas durante la implementación y la suite completa al finalizar.
+- Consolidar la documentación y las evidencias en un único informe final.
+- Mantener informes concisos y evitar repetir información.
+
+Detenerse únicamente ante decisiones funcionales no definidas, riesgos materiales, operaciones destructivas o modificaciones fuera del alcance autorizado.
+
+La validación visual final del frontend estará a cargo del responsable del proyecto. Mantener obligatoriamente la identidad visual existente y proporcionar las rutas necesarias para su revisión manual.
+
+No realizar commits, pushes, merges ni cambios de rama sin autorización expresa.

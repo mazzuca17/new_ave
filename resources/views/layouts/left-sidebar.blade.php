@@ -17,6 +17,7 @@
 
                     <div class="collapse in" id="collapseExample">
                         <ul class="nav">
+                            @if ($contextoNavegacion && (int) Auth::user()->school_id === (int) $contextoNavegacion['school_id'])
                             <li>
                                 <a href="misdatos.php">
                                     <span class="link-collapse">Mis datos</span>
@@ -33,6 +34,7 @@
                                 </a>
                             </li>
 
+                            @endif
                             <li>
                                 <a href="{{ route('logout') }}"
                                     onclick="event.preventDefault();
@@ -46,12 +48,23 @@
                 </div>
             </div>
             <ul class="nav nav-primary">
-                @if (app(\App\Services\InstitutionContextService::class)->rolActivo(Auth::user()) === 'Superadmin')
+                @include('layouts.sidebar.sidebar_global')
+
+                @if ($rolEncabezado === 'Superadmin')
                     @include('layouts.sidebar.sidebar_admin')
                 @endif
 
-                @if (app(\App\Services\InstitutionContextService::class)->rolActivo(Auth::user()) === 'Colegio')
+                @if ($rolEncabezado === 'Colegio' && $contextoNavegacion && (int) Auth::user()->school_id === (int) $contextoNavegacion['school_id'])
                     @include('layouts.sidebar.sidebar_school')
+                @endif
+
+                @if ($rolEncabezado === 'Docente' && $contextoNavegacion && (int) Auth::user()->school_id === (int) $contextoNavegacion['school_id'])
+                    <li class="nav-item">
+                        <a href="{{ route('docente.dashboard') }}">
+                            <i class="fas fa-tachometer-alt"></i>
+                            <p>Inicio docente</p>
+                        </a>
+                    </li>
                 @endif
 
 

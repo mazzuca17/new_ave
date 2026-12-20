@@ -18,6 +18,7 @@ use App\Http\Controllers\Schools\AcademicPeriodsController;
 use App\Http\Controllers\Schools\AlumnosController as SchoolsAlumnosController;
 use App\Http\Controllers\Schools\CiclosLectivosController;
 use App\Http\Controllers\InstitutionContextController;
+use App\Http\Controllers\InvitacionInstitucionalController;
 use App\Http\Controllers\Schools\EducationalLevelController;
 use App\Http\Controllers\Schools\GradingSchemeController;
 use App\Http\Controllers\Schools\MateriasController;
@@ -26,9 +27,26 @@ use App\Http\Controllers\Teachers\HomeController;
 Route::get('/', [Home::class, 'index'])->name('home');
 
 
-Auth::routes();
+Auth::routes(['verify' => true]);
 
 Route::middleware('auth')->group(function () {
+    Route::get('designaciones', [\App\Http\Controllers\DesignacionAdministrativaController::class, 'index'])->name('designaciones.index');
+    Route::post('designaciones/{id}/preparar', [\App\Http\Controllers\DesignacionAdministrativaController::class, 'preparar'])
+        ->whereUuid('id')->middleware('throttle:30,1,designaciones-titular')->name('designaciones.preparar');
+    Route::post('designaciones/{id}/aceptar', [\App\Http\Controllers\DesignacionAdministrativaController::class, 'aceptar'])
+        ->whereUuid('id')->middleware('throttle:30,1,designaciones-titular')->name('designaciones.aceptar');
+    Route::get('responsabilidades', [\App\Http\Controllers\ResponsabilidadAlumnoController::class, 'index'])->name('responsabilidades.index');
+    Route::get('responsabilidades/{id}', [\App\Http\Controllers\ResponsabilidadAlumnoController::class, 'show'])->whereUuid('id')->name('responsabilidades.show');
+    Route::post('responsabilidades/{id}/preparar', [\App\Http\Controllers\ResponsabilidadAlumnoController::class, 'preparar'])
+        ->whereUuid('id')->middleware('throttle:30,1,responsabilidades-titular')->name('responsabilidades.preparar');
+    Route::post('responsabilidades/{id}/responder', [\App\Http\Controllers\ResponsabilidadAlumnoController::class, 'responder'])
+        ->whereUuid('id')->middleware('throttle:30,1,responsabilidades-titular')->name('responsabilidades.responder');
+    Route::get('/invitaciones', [InvitacionInstitucionalController::class, 'index'])->name('invitaciones.index');
+    Route::get('/invitaciones/{id}', [InvitacionInstitucionalController::class, 'show'])->whereUuid('id')->name('invitaciones.show');
+    Route::post('/invitaciones/{id}/preparar', [InvitacionInstitucionalController::class, 'preparar'])->whereUuid('id')
+        ->middleware('throttle:30,1,invitaciones-titular')->name('invitaciones.preparar');
+    Route::post('/invitaciones/{id}/aceptar', [InvitacionInstitucionalController::class, 'aceptar'])->whereUuid('id')
+        ->middleware('throttle:30,1,invitaciones-titular')->name('invitaciones.aceptar');
     Route::get('/contexto', [InstitutionContextController::class, 'index'])->name('institution.context.index');
     Route::post('/contexto/cambiar', [InstitutionContextController::class, 'switch'])->name('institution.context.switch');
 });
@@ -36,6 +54,9 @@ Route::middleware('auth')->group(function () {
 
 
 // Rutas con autenticación y roles
+Route::get('familia/alumnos/{id}/autorizacion', [\App\Http\Controllers\ResponsabilidadAlumnoController::class, 'alumno'])
+    ->whereNumber('id')->middleware(['auth', 'institution', 'context:responsabilidades', 'role:Padre'])->name('padres.alumnos.autorizacion');
+
 Route::middleware(['auth', 'institution', 'context'])->group(function () {
 
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
@@ -77,6 +98,11 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
                 Route::post('destroy', [AdminSchoolsController::class, 'destroy'])->name('destroy');
                 Route::get('edit/{id}', [AdminSchoolsController::class, 'edit'])->name('edit');
                 Route::post('update', [AdminSchoolsController::class, 'update'])->name('update');
+                Route::post('{id}/designar', [AdminSchoolsController::class, 'designar'])->whereNumber('id')->name('designar');
+                Route::post('designaciones/{id}/revocar', [AdminSchoolsController::class, 'revocarDesignacion'])->whereUuid('id')->name('revocar_designacion');
+                Route::post('{id}/administradores/{membresia}/retirar', [AdminSchoolsController::class, 'retirarAdministrador'])
+                    ->whereNumber('id')->whereNumber('membresia')->name('retirar_administrador');
+                Route::post('{id}/recuperar-permiso', [AdminSchoolsController::class, 'recuperarPermiso'])->whereNumber('id')->name('recuperar_permiso');
             });
 
             Route::get('dashboard', 'HomeController@adminView')->name('dashboard');
@@ -85,6 +111,24 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
 
     // Rutas para Colegio
     Route::middleware('role:Colegio')->namespace('Schools')->prefix('school')->as('school.')->group(function () {
+        Route::middleware('can:gestionar responsabilidades de alumnos')->group(function () {
+            Route::get('responsabilidades', [\App\Http\Controllers\ResponsabilidadAlumnoController::class, 'administrar'])->name('responsabilidades.index');
+            Route::post('responsabilidades', [\App\Http\Controllers\ResponsabilidadAlumnoController::class, 'solicitar'])
+                ->middleware('throttle:30,1,responsabilidades-solicitar')->name('responsabilidades.solicitar');
+            Route::get('responsabilidades/{id}', [\App\Http\Controllers\ResponsabilidadAlumnoController::class, 'detalleInstitucional'])->whereUuid('id')->name('responsabilidades.show');
+            Route::post('responsabilidades/{id}', [\App\Http\Controllers\ResponsabilidadAlumnoController::class, 'operar'])->whereUuid('id')->name('responsabilidades.operar');
+        });
+        Route::middleware('can:gestionar vigencia de perfiles')->group(function () {
+            Route::get('perfiles/{tipo}/{id}/vigencia', [\App\Http\Controllers\VigenciaPerfilController::class, 'show'])
+                ->where('tipo', 'alumno|docente')->whereNumber('id')->name('perfiles.vigencia.show');
+            Route::post('perfiles/{tipo}/{id}/vigencia', [\App\Http\Controllers\VigenciaPerfilController::class, 'store'])
+                ->where('tipo', 'alumno|docente')->whereNumber('id')->name('perfiles.vigencia.store');
+        });
+        Route::middleware('can:invitar perfiles institucionales')->group(function () {
+            Route::get('invitaciones', [InvitacionInstitucionalController::class, 'administrar'])->name('invitaciones.index');
+            Route::post('invitaciones', [InvitacionInstitucionalController::class, 'solicitar'])->middleware('throttle:30,1,invitaciones-solicitar')->name('invitaciones.store');
+            Route::post('invitaciones/{id}/revocar', [InvitacionInstitucionalController::class, 'revocar'])->whereUuid('id')->name('invitaciones.revocar');
+        });
         Route::prefix('ciclos')->as('ciclos.')->group(function () {
             Route::get('', [CiclosLectivosController::class, 'index'])->name('dashboard');
             Route::get('create', [CiclosLectivosController::class, 'create'])->name('create');
@@ -150,7 +194,7 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
             Route::get('', [SchoolsAlumnosController::class, 'index'])->name('index');
             Route::get('data', [SchoolsAlumnosController::class, 'getData'])->name('data');
             Route::get('new', [SchoolsAlumnosController::class, 'showFormNew'])->name('new');
-            Route::post('create', [SchoolsAlumnosController::class, 'store'])->name('create');
+            Route::post('create', [SchoolsAlumnosController::class, 'store'])->middleware('throttle:30,1,invitaciones-solicitar')->name('create');
             Route::get('edit/{id_alumno}', [SchoolsAlumnosController::class, 'showFormEdit'])->name('edit');
             Route::post('save_edit', [SchoolsAlumnosController::class, 'saveEdit'])->name('save_edit');
             Route::delete('delete/{id}', [SchoolsAlumnosController::class, 'destroy'])->name('destroy');
@@ -170,7 +214,7 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
             Route::delete('delete/{id}', [ProfesoresController::class, 'destroy'])->name('destroy');
 
             Route::get('new', [ProfesoresController::class, 'showFormNew'])->name('new');
-            Route::post('create', [ProfesoresController::class, 'saveNewDocente'])->name('create');
+            Route::post('create', [ProfesoresController::class, 'saveNewDocente'])->middleware('throttle:30,1,invitaciones-solicitar')->name('create');
             Route::get('edit/{id_profesor}', [ProfesoresController::class, 'showFormEdit'])->name('edit');
             Route::post('update', [ProfesoresController::class, 'saveEdit'])->name('update');
             Route::get('{id_profesor}', [ProfesoresController::class, 'showProfile'])->name('profile');

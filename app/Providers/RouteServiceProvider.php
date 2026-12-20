@@ -21,7 +21,7 @@ class RouteServiceProvider extends ServiceProvider
      */
     public const HOME = '/';
 
-    public static function redireccionarSegunRol(User $usuario)
+    public static function redireccionarSegunRol(User $usuario, bool $mostrarInvitaciones = true)
     {
         if (!$usuario->getKey()) {
             $destinos = [
@@ -46,19 +46,35 @@ class RouteServiceProvider extends ServiceProvider
             return redirect()->route('admin.dashboard');
         }
 
-        $contextos = $contextService->contextosValidos($usuario);
+        if ($mostrarInvitaciones && \App\Models\DesignacionAdministrativa::where('destinatario_id', $usuario->id)->where('estado', 'pendiente')->where('expires_at', '>', now())->exists()) {
+            return redirect()->route('designaciones.index');
+        }
+        if ($mostrarInvitaciones && \App\Models\InvitacionInstitucional::where('destinatario_id', $usuario->id)->where('estado', 'pendiente')->where('expires_at', '>', now())->exists()) {
+            return redirect()->route('invitaciones.index');
+        }
+        if ($mostrarInvitaciones && \App\Models\ResponsabilidadAlumno::whereNotNull('aprobada_at')
+            ->whereIn('estado', ['aprobada', 'aceptada'])->where(function ($q) use ($usuario) {
+                $q->where('destinatario_id', $usuario->id)->orWhereHas('alumno', function ($q) use ($usuario) { $q->where('user_id', $usuario->id); });
+            })->exists()) {
+            return redirect()->route('responsabilidades.index');
+        }
+
+        $activo = $contextService->obtenerContexto($usuario);
+        $contextos = $activo ? collect([$activo]) : $contextService->contextosValidos($usuario);
         if ($contextos->count() === 1) {
             $contexto = $contextos->first();
-            $contextService->establecer($contexto);
+            if (!$activo) { $contextService->establecer($contexto); }
 
             return match ($contexto['role']->name) {
                 'Colegio' => redirect()->route('school.dashboard'),
                 'Docente' => redirect()->route('docente.dashboard'),
+                'Padre' => redirect()->route('responsabilidades.index'),
                 default => abort(403, 'El rol activo no tiene un destino disponible.'),
             };
         }
 
         if ($contextos->isNotEmpty()) {
+            if (!$mostrarInvitaciones) { session(['url.intended' => route('home', ['continuar' => 1])]); }
             return redirect()->route('institution.context.index');
         }
 

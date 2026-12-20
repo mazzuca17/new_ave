@@ -1,7 +1,11 @@
 @extends('layouts.app_system')
 
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/presentacion-ave01307.css') }}">
+@endpush
+
 @section('content')
-    <div class="content">
+    <div class="content ave-presentacion">
         <div class="page-inner mt--20">
             <div class="container">
                 <div class="row">
@@ -19,23 +23,24 @@
                         @endif
 
                         <div class="card">
-                            <div class='card-header d-flex justify-content-between align-items-center'>
+                            <div class='card-header d-flex flex-column flex-md-row justify-content-between align-items-md-center'>
                                 <div class='card-title'>Alumnos</div>
                                 <div>
-                                    <button id="reloadTable" class="btn btn-secondary">Actualizar</button>
+    @can('gestionar responsabilidades de alumnos')
+        <a class="btn btn-secondary mr-2 mb-2 mb-md-0" href="{{ route('school.responsabilidades.index') }}">Gestionar responsables</a>
+    @endcan
+                                    <button id="reloadTable" class="btn btn-secondary mr-2 mb-2 mb-md-0">Actualizar</button>
                                     <a href="{{ route('school.alumnos.new') }}" class="btn btn-primary">Nuevo alumno</a>
                                 </div>
                             </div>
                             <div class="card-body">
                                 <div class="table-responsive">
-                                    <table id="alumnosTable" class="table table-striped" style="width:100%">
+                                    <table id="alumnosTable" class="table table-striped table-hover" style="width:100%">
                                         <thead>
                                             <tr>
                                                 <th>Apellido</th>
                                                 <th>Nombre</th>
-                                                <th>Curso</th>
-                                                <th>Modalidad</th>
-                                                <th>Condición</th>
+                                                <th>Inscripciones: curso, ciclo y estado</th>
                                                 <th>Acciones</th>
                                             </tr>
                                         </thead>
@@ -49,9 +54,8 @@
         </div>
     </div>
 
-    <script src="https://code.jquery.com/jquery-3.5.1.js"></script>
-    <script src="https://cdn.datatables.net/1.13.1/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.1/js/dataTables.bootstrap5.min.js"></script>
+    <script src="{{ asset('js/core/jquery.3.2.1.min.js') }}"></script>
+    <script src="{{ asset('js/plugin/datatables/datatables.min.js') }}"></script>
 
     <script>
         $(document).ready(function() {
@@ -61,23 +65,16 @@
                 ajax: "{{ route('school.alumnos.data') }}",
                 columns: [{
                         data: 'last_name',
-                        name: 'last_name'
+                        name: 'user.last_name'
                     }, {
                         data: 'name',
-                        name: 'name'
+                        name: 'user.name'
                     },
                     {
-                        data: 'curso_name',
-                        name: 'curso_name'
-                    },
-                    {
-                        data: 'modalidad',
-                        name: 'modalidad'
-                    },
-
-                    {
-                        data: 'condition',
-                        name: 'condition',
+                        data: 'inscripciones',
+                        name: 'inscripciones',
+                        orderable: false,
+                        searchable: false
                     },
 
                     {
@@ -89,6 +86,9 @@
                 ],
                 language: {
                     search: "Buscar:",
+                    emptyTable: "No hay registros disponibles.",
+                    zeroRecords: "No se encontraron resultados.",
+                    infoEmpty: "Sin registros para mostrar",
                     lengthMenu: "Mostrar _MENU_ registros",
                     info: "Mostrando _START_ a _END_ de _TOTAL_ registros",
                     paginate: {
@@ -102,51 +102,6 @@
 
             $('#reloadTable').on('click', function() {
                 table.ajax.reload();
-            });
-        });
-    </script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script>
-        $(document).on('click', '.delete-alumno', function() {
-            let studentId = $(this).data('id');
-
-            Swal.fire({
-                title: '¿Estás seguro?',
-                text: 'Esta acción no se puede deshacer.',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#3085d6',
-                confirmButtonText: 'Sí, eliminar',
-                cancelButtonText: 'Cancelar'
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    $.ajax({
-                        url: '/school/alumnos/delete/' + studentId,
-                        type: 'DELETE',
-                        data: {
-                            _token: '{{ csrf_token() }}'
-                        },
-                        success: function(response) {
-                            Swal.fire({
-                                title: 'Eliminado',
-                                text: 'El alumno ha sido eliminado correctamente.',
-                                icon: 'success',
-                                timer: 2000,
-                                showConfirmButton: false
-                            });
-
-                            $('#alumnosTable').DataTable().ajax.reload();
-                        },
-                        error: function() {
-                            Swal.fire({
-                                title: 'Error',
-                                text: 'No se pudo eliminar el alumno.',
-                                icon: 'error'
-                            });
-                        }
-                    });
-                }
             });
         });
     </script>

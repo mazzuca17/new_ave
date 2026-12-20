@@ -1,88 +1,55 @@
 @extends('layouts.app_system')
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/presentacion-ave01307.css') }}">
+@endpush
 
 @section('content')
-    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.1/css/dataTables.bootstrap5.min.css">
-
-    <div class="content">
-        <div class="panel-header bg-dark-gradient">
-            <div class="page-inner py-5">
-                <div class="d-flex align-items-left align-items-md-center flex-column flex-md-row">
-                    <div>
-                        <h2 class="text-white op-7 mb-2">¡Hola {{ Auth::user()->name }}!</h2>
+    <div class="content ave-presentacion">
+        <div class="page-inner">
+            <div class="row justify-content-center">
+                <div class="col-12">
+                    <div class="page-header mb-4">
+                        <h4 class="page-title">Instituciones</h4>
                     </div>
-                </div>
-            </div>
-        </div>
-        <div class="page-inner mt--5">
-            <div class="container">
-                <div class="row">
-                    <div class="col-md-12">
-                        @if (session('status'))
-                            <div class="alert alert-success">
-                                {{ session('status') }}
-                            </div>
-                        @endif
-                        <div class="card card-entradas-borrador">
-                            <div class="card-body">
-                                <a href="{{ route('admin.schools.create') }}" class="btn btn-primary btn-create_account"
-                                    style="margin-block-end:  1rem !important;">Registar nuevo establecimiento</a>
-
-                                <div class="table-responsive">
-
-
-                                    <table id="example" class="table table-striped" style="width:100%">
-                                        <thead>
+                    <div class="card">
+                        <div class="card-body">
+                            @include('partials.mensajes')
+                            <a href="{{ route('admin.schools.create') }}" class="btn btn-primary mb-3">Crear institución</a>
+                            <div class="table-responsive">
+                                <table class="table table-striped table-hover">
+                                    <thead>
+                                        <tr>
+                                            <th>ID institucional</th>
+                                            <th>Nombre</th>
+                                            <th>Estado</th>
+                                            <th>Administradores operativos</th>
+                                            <th>Gestión</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @forelse($schools as $item)
+                                            @php($cantidad = app(\App\Services\CicloInstitucionalService::class)->administradores($item)->count())
                                             <tr>
-                                                <th>ID</th>
-                                                <th>Nombre</th>
-                                                <th>Email</th>
-                                                <th>Acción</th>
+                                                <td>{{ $item->id }}</td>
+                                                <td>{{ $item->name }}</td>
+                                                <td>@include('partials.estado', ['estado' => $item->estado])</td>
+                                                <td>{{ $cantidad }} @if($cantidad === 0) — Requiere recuperación mediante Superadmin @endif</td>
+                                                <td>
+                                                    <a href="{{ route('admin.schools.edit', $item->id) }}" class="btn btn-link px-0 mr-3 mb-2">Configurar, administrar y consultar historial</a>
+                                                </td>
                                             </tr>
-                                        </thead>
-                                        <tbody>
-                                            @foreach ($schools as $item)
-                                                <tr>
-                                                    <td>{{ $item->user_id }}</td>
-                                                    <td>{{ $item->name }}</td>
-                                                    <td>{{ $item->user->email }}</td>
-                                                    <td>
-                                                        <div class="row">
-                                                            <div class="col-md-6">
-                                                                <button type="button" class="btn btn-danger"
-                                                                    data-toggle="modal" data-target="#exampleModal">
-                                                                    {{ $item->is_active ? 'Desactivar' : 'Activar' }} cuenta
-                                                                </button>
-                                                                @include('superadmin.confirm_inactive')
-
-                                                            </div>
-                                                            <div class="col-md-6">
-                                                                <a href="{{ route('admin.schools.edit', ['id' => $item->user_id]) }}"
-                                                                    class="btn btn-success">Editar cuenta</a>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-
-                                                </tr>
-                                            @endforeach
-                                        </tbody>
-                                    </table>
-                                </div>
-
+                                        @empty
+                                            <tr>
+                                                <td colspan="5" class="text-center text-muted py-4">Sin instituciones registradas.</td>
+                                            </tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
                     </div>
-
                 </div>
             </div>
         </div>
     </div>
-    <script src="https://code.jquery.com/jquery-3.5.1.js"></script>
-    <script src="https://cdn.datatables.net/1.13.1/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.1/js/dataTables.bootstrap5.min.js"></script>
-
-    <script>
-        $(document).ready(function() {
-            $('#example').DataTable();
-        });
-    </script>
 @endsection

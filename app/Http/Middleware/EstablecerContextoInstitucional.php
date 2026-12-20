@@ -9,7 +9,7 @@ use Spatie\Permission\PermissionRegistrar;
 
 class EstablecerContextoInstitucional
 {
-    public function handle(Request $request, Closure $next)
+    public function handle(Request $request, Closure $next, ?string $alcance = null)
     {
         $usuario = $request->user();
         $servicio = app(InstitutionContextService::class);
@@ -34,6 +34,16 @@ class EstablecerContextoInstitucional
             return $next($request);
         }
 
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $next, $alcance, $servicio, $registrar, $anterior) {
+            $institucion = session(InstitutionContextService::SESSION_SCHOOL);
+            if ($institucion) { \App\Models\Schools::whereKey($institucion)->lockForUpdate()->first(); }
+            return $this->continuar($request, $next, $alcance, $servicio, $registrar, $anterior);
+        }, 3);
+    }
+
+    private function continuar(Request $request, Closure $next, ?string $alcance, InstitutionContextService $servicio, $registrar, $anterior)
+    {
+        $usuario = $request->user();
         $servicio->validarSolicitud(
             $usuario,
             $request->input('context_school_id', $request->header('X-Context-School')),
@@ -58,7 +68,10 @@ class EstablecerContextoInstitucional
             }
         }
 
-        if ((int) $usuario->school_id !== (int) $contexto['school_id']) {
+        $escuela = \App\Models\Schools::whereKey($contexto['school_id'])->lockForUpdate()->firstOrFail();
+        abort_unless($escuela->estaOperativa(), 403, 'La institución no está operativa.');
+        $gestionFamiliar = $alcance === 'responsabilidades' && $request->routeIs('padres.alumnos.autorizacion');
+        if (!$gestionFamiliar && (int) $usuario->school_id !== (int) $contexto['school_id']) {
             abort(403, 'El modulo actual todavia no admite una institucion distinta de la pertenencia legacy.');
         }
 

@@ -76,7 +76,8 @@ class TeacherSeeder extends Seeder
             app(InstitutionRoleService::class)->asignar($user, $membership, 'Docente');
 
             // Crear estudiante con los nuevos campos
-            Profesors::create([
+            $datosPerfil = [
+                'school_user_id'    => $membership->id,
                 'user_id'           => $user->id,
                 'school_id'         => $school->id,
                 'dni'               => mt_rand(10000000, 99999999), // Genera un DNI aleatorio de 8 dígitos
@@ -88,7 +89,13 @@ class TeacherSeeder extends Seeder
                 'image_profile'     => null,
                 'created_at'        => Carbon::now(),
                 'updated_at'        => Carbon::now(),
-            ]);
+            ];
+            $user->fill(array_merge(
+                app(\App\Services\IdentidadPersonalService::class)->datosGlobales($datosPerfil),
+                ['numero_documento' => (string) $datosPerfil['dni'], 'tipo_documento' => 'dni', 'pais_documento' => 'AR']
+            ))->save();
+            foreach (array_merge(['dni'], \App\Services\IdentidadPersonalService::CAMPOS) as $campo) { unset($datosPerfil[$campo]); }
+            Profesors::create($datosPerfil);
             });
         }
     }

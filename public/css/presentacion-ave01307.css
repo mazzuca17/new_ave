@@ -1,0 +1,66 @@
+.ave-presentacion .page-header {
+    flex-wrap: wrap;
+    margin-bottom: 1.5rem;
+}
+
+.ave-presentacion .page-title,
+.ave-presentacion .card-body,
+.ave-presentacion .list-group-item {
+    overflow-wrap: anywhere;
+}
+
+.ave-presentacion .btn,
+.ave-presentacion .badge {
+    white-space: normal;
+}
+
+.ave-presentacion .table td,
+.ave-presentacion .table th {
+    vertical-align: middle;
+}
+
+.ave-presentacion .pagination {
+    flex-wrap: wrap;
+}
+
+.ave-presentacion .horario-block > * {
+    margin-right: .5rem;
+}
+
+.ave-global {
+    min-height: 100vh;
+    height: auto;
+}
+
+.ave-global > .main-panel {
+    height: auto;
+    min-height: 100vh;
+    min-width: 0;
+}
+
+.ave-global > .main-panel > .footer {
+    position: static;
+}
+
+@media (max-width: 767.98px) {
+    .ave-presentacion .page-inner {
+        padding: 1rem .5rem;
+    }
+
+    .ave-presentacion .card-header .btn {
+        margin-top: .5rem;
+    }
+
+    .ave-presentacion .horario-block {
+        flex-direction: column;
+    }
+
+    .ave-presentacion .horario-block > * {
+        margin-right: 0;
+        margin-bottom: .5rem;
+    }
+
+    .ave-presentacion .dataTables_wrapper .pagination {
+        justify-content: flex-start !important;
+    }
+}

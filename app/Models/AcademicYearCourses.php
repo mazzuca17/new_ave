@@ -19,12 +19,12 @@ class AcademicYearCourses extends Model
 
     public function AcademicYear()
     {
-        return $this->hasMany(AcademicYears::class, 'academic_year_id');
+        return $this->belongsTo(AcademicYears::class, 'academic_year_id');
     }
 
     public function Cursos()
     {
-        return $this->hasMany(Cursos::class, 'course_id');
+        return $this->belongsTo(Cursos::class, 'course_id');
     }
 
     public function students()

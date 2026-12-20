@@ -3,152 +3,102 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Helpers\Helper;
+use App\Models\DesignacionAdministrativa;
 use App\Models\Schools;
 use App\Models\SchoolUser;
-use App\Models\SchoolUserPeriod;
-use App\Models\User;
+use App\Services\CicloInstitucionalService;
+use App\Services\DesignacionAdministrativaService;
 use App\Services\InstitutionRoleService;
-use Carbon\Carbon;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class SchoolsController extends Controller
 {
+    private function iniciarToken(): void
+    {
+        if (!session(\App\Services\InstitutionContextService::SESSION_TOKEN)) {
+            session([\App\Services\InstitutionContextService::SESSION_TOKEN => bin2hex(random_bytes(32))]);
+        }
+    }
+
     public function create()
     {
-        $user = Auth::user();
-        // Obtener los roles del usuario
-        $roles = $user->roles;
-
-        // $roles es una colección de roles
-        foreach ($roles as $role) {
-            Log::debug($role->name);
-        }
-
+        $this->iniciarToken();
         return view('superadmin.create');
     }
 
-    public function store(Request $request)
+    public function store(Request $request, CicloInstitucionalService $servicio)
     {
-        $validator = Validator::make($request->all(), [
-            'name_school' => 'required|max:255',
-            'email'       => 'required',
-            'description' => 'required',
-        ]);
-
-        if ($validator->fails()) {
-            return redirect(route('admin.schools.create'))->with('error', 'Error al intentar generar el establecimiento. Intente más tarde.');
-        }
-
-        $input = $request->all();
-
-        DB::transaction(function () use ($input) {
-            $user = User::create([
-                'name'       => $input['name_school'],
-                'email'      => $input['email'],
-                'password'   => bcrypt('123456'),
-                'school_id'  => null,
-                'created_at' => Carbon::now(),
-                'updated_at' => Carbon::now(),
-            ]);
-
-            $school = Schools::create([
-                'name'        => $user->name,
-                'description' => $input['description'],
-                'user_id'     => $user->id,
-                'created_at'  => Carbon::now(),
-                'updated_at'  => Carbon::now(),
-            ]);
-
-            $user->update(['school_id' => $school->id]);
-            $membership = SchoolUser::create([
-                'user_id' => $user->id,
-                'school_id' => $school->id,
-                'status' => SchoolUser::ESTADO_ACTIVA,
-            ]);
-            SchoolUserPeriod::crearVigencia($membership, [
-                'status' => SchoolUserPeriod::ESTADO_ACTIVA,
-                'reason' => 'Alta institucional',
-            ]);
-            app(InstitutionRoleService::class)->asignar($user, $membership, 'Colegio');
-        });
-
-        return redirect(route('admin.schools.create'))->with('status', 'Establecimiento registrado con éxito!');
+        $escuela = $servicio->crear($request);
+        return $request->expectsJson() ? response()->json(['id' => $escuela->id, 'estado' => $escuela->estado], 201)
+            : redirect()->route('admin.schools.edit', $escuela->id)->with('status', 'Institución creada en suspensión, pendiente de configuración y designación administrativa.');
     }
 
-    /**
-     * edit
-     *
-     * @param integer $id
-     * @author Matías
-     */
     public function edit(int $id)
     {
-        $data_school = Schools::with('user')->where('user_id', $id)->first();
-
-        return view('superadmin.edit')->with('school', $data_school);
+        $this->iniciarToken();
+        $school = Schools::findOrFail($id);
+        $historial = DB::table('operaciones_instituciones')->where('school_id', $id)->orderByDesc('secuencia')->get();
+        $designaciones = DesignacionAdministrativa::where('school_id', $id)->latest()->get();
+        $administradores = app(CicloInstitucionalService::class)->administradores($school);
+        return view('superadmin.edit', compact('school', 'historial', 'designaciones', 'administradores'));
     }
 
-    /**
-     * update
-     *
-     * @param Request $request
-     * @author Matías
-     */
-    public function update(Request $request)
+    public function update(Request $request, CicloInstitucionalService $servicio)
     {
-        $validator = Validator::make($request->all(), [
-            'name_school' => 'required|max:255',
-            'school_id'   => 'required',
-            'email'       => 'required',
-            'description' => 'required',
-        ]);
-
-        if ($validator->fails()) {
-            return redirect(route('admin.schools.edit', ['id' => $request->school_id]))->with('error', 'Error al intentar editar el establecimiento. Intente más tarde.');
-        }
-
-        Log::debug($request->all());
-
-        $user = Schools::with('user')->where('user_id', $request->school_id)->first();
-
-        if ($user) {
-            $update_user = User::where('id', $user->user->id)->update([
-                'name'       => $request->name_school,
-                'email'      => $request->email,
-                'updated_at' => Carbon::now(),
-            ]);
-
-            if ($update_user) {
-                Schools::where('user_id', $user->user_id)->update([
-                    'name'        => $request->name_school,
-                    'description' => $request->description,
-                    'updated_at'  => Carbon::now(),
-                ]);
-                return redirect(route('admin.schools.edit', ['id' => $request->school_id]))->with('status', 'Establecimiento editado con éxito!');
-            }
-            return redirect(route('admin.schools.edit', ['id' => $request->school_id]))->with('error', 'Error al actualizar el establecimiento ' . $user->name);
-        }
+        $servicio->autorizar($request);
+        $datos = $request->validate(['school_id' => 'required|integer', 'name_school' => 'required|string|max:255',
+            'description' => 'required|string|max:10000', 'email' => 'prohibited', 'user_id' => 'prohibited', 'estado' => 'prohibited']);
+        DB::transaction(function () use ($request, $datos, $servicio) {
+            $school = Schools::whereKey($datos['school_id'])->lockForUpdate()->firstOrFail();
+            $school->update(['name' => $datos['name_school'], 'description' => $datos['description']]);
+            $servicio->auditar($school, $request->user()->id, 'editar', $school->estado, 'Edición de datos institucionales',
+                (string) Str::uuid(), hash('sha256', json_encode($datos)), ['name' => $school->name, 'description' => $school->description]);
+        });
+        return $request->expectsJson() ? response()->json(['message' => 'Institución actualizada.'])
+            : redirect()->route('admin.schools.edit', $datos['school_id'])->with('status', 'Datos institucionales actualizados sin modificar identidades personales.');
     }
 
-    /**
-     * destroy
-     *
-     * @param Request $request
-     * @author Matías
-     */
-    public function destroy(Request $request)
+    public function destroy(Request $request, CicloInstitucionalService $servicio)
     {
-        $input       = $request->all();
-        $data_school = Schools::where('user_id', $input['school_id'])->first();
-        //Log::debug($data_school);
-        $data_school->is_active  = $data_school->is_active ? false : true;
-        $data_school->updated_at = Carbon::now();
-        $data_school->save();
-        return redirect(route('admin.dashboard', ['id' => $request->school_id]))->with('status', 'Establecimiento actualizado con éxito!');
+        $request->validate(['school_id' => 'required|integer']);
+        $escuela = $servicio->cambiarEstado($request, (int) $request->school_id);
+        return $request->expectsJson() ? response()->json(['estado' => $escuela->estado, 'version' => $escuela->version_institucional])
+            : redirect()->route('admin.schools.edit', $escuela->id)->with('status', 'Transición institucional registrada.');
+    }
+
+    public function designar(Request $request, int $id, DesignacionAdministrativaService $servicio)
+    {
+        $d = $servicio->solicitar($request, $id);
+        return $request->expectsJson() ? response()->json(['referencia' => $d->id], 202) : back()->with('status', 'Designación registrada; requiere aceptación del titular.');
+    }
+
+    public function revocarDesignacion(Request $request, string $id, DesignacionAdministrativaService $servicio)
+    {
+        $servicio->revocar($request, $id);
+        return $request->expectsJson() ? response()->json(['message' => 'Designación revocada.']) : back()->with('status', 'Designación revocada.');
+    }
+
+    public function retirarAdministrador(Request $request, int $id, int $membresia, CicloInstitucionalService $servicio)
+    {
+        $servicio->autorizar($request);
+        $datos = $request->validate(['motivo' => 'required|string|max:255']);
+        abort_unless(trim($datos['motivo']) !== '', 422);
+        DB::transaction(function () use ($request, $id, $membresia, $servicio, $datos) {
+            $escuela = Schools::whereKey($id)->lockForUpdate()->firstOrFail();
+            $m = SchoolUser::where('school_id', $id)->lockForUpdate()->findOrFail($membresia);
+            $p = $m->rolePeriods()->where('status', 'activa')->whereHas('role', function ($q) { $q->where('name', 'Colegio'); })->firstOrFail();
+            app(InstitutionRoleService::class)->revocar($m->user, $m, $p->role_id, $datos['motivo']);
+            $servicio->auditar($escuela, $request->user()->id, 'retirar_administrador', $escuela->estado, $datos['motivo'],
+                (string) Str::uuid(), hash('sha256', $m->id.'|retirar'), ['membresia_id' => $m->id, 'periodo_rol_id' => $p->id]);
+        }, 3);
+        return $request->expectsJson() ? response()->json(['message' => 'Rol administrativo retirado.']) : back()->with('status', 'Rol administrativo retirado sin modificar otros roles.');
+    }
+
+    public function recuperarPermiso(Request $request, int $id, CicloInstitucionalService $servicio)
+    {
+        $servicio->restaurarPermiso($request,$id);
+        return $request->expectsJson() ? response()->json(['message'=>'Permiso administrativo recuperado.']) : back()->with('status','Permiso administrativo recuperado expresamente.');
     }
 }

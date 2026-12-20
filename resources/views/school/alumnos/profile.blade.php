@@ -1,9 +1,12 @@
 @extends('layouts.app_system')
 
-@section('content')
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/presentacion-ave01307.css') }}">
+@endpush
 
-    <div class="content">
+@section('content')
+
+    <div class="content ave-presentacion">
         <div class="page-inner">
             <div class="page-header">
                 <h4 class="page-title">Perfil del Alumno</h4>
@@ -30,7 +33,7 @@
 
                             <h5 class="card-title">{{ $alumno->user->name }} </h5>
                             <h5 class="card-title">{{ $alumno->user->last_name }}</h5>
-                            <p class="text-muted">{{ $alumno->curso->name }}</p>
+                            <p class="text-muted">Perfil académico institucional</p>
                         </div>
                         <div class="card-footer text-center">
                             <a href="{{ route('school.alumnos.index') }}" class="btn btn-primary">Volver a la lista</a>
@@ -45,15 +48,15 @@
                             <!-- Pestañas -->
                             <ul class="nav nav-tabs" id="myTab" role="tablist">
                                 <li class="nav-item" role="presentation">
-                                    <a class="nav-link active" id="datos-tab" data-bs-toggle="tab" href="#datos"
+                                    <a class="nav-link active" id="datos-tab" data-toggle="tab" href="#datos"
                                         role="tab" aria-controls="datos" aria-selected="true">Datos del Alumno</a>
                                 </li>
                                 <li class="nav-item" role="presentation">
-                                    <a class="nav-link" id="tutor-tab" data-bs-toggle="tab" href="#tutor" role="tab"
+                                    <a class="nav-link" id="tutor-tab" data-toggle="tab" href="#tutor" role="tab"
                                         aria-controls="tutor" aria-selected="false">Datos del Tutor</a>
                                 </li>
                                 <li class="nav-item" role="presentation">
-                                    <a class="nav-link" id="medicos-tab" data-bs-toggle="tab" href="#medicos" role="tab"
+                                    <a class="nav-link" id="medicos-tab" data-toggle="tab" href="#medicos" role="tab"
                                         aria-controls="medicos" aria-selected="false">Información Médica</a>
                                 </li>
                             </ul>
@@ -63,21 +66,8 @@
                                 <!-- Datos del Alumno -->
                                 <div class="tab-pane fade show active" id="datos" role="tabpanel"
                                     aria-labelledby="datos-tab">
-                                    <div class="row mt-3">
-                                        <div class="col-md-6">
-                                            <p><strong>Email:</strong> {{ $alumno->user->email }}</p>
-                                            <p><strong>DNI:</strong> {{ $alumno->dni }}</p>
-                                            <p><strong>Fecha de Nacimiento:</strong> {{ $alumno->fecha_nacimiento }}</p>
-                                            <p><strong>Género:</strong> {{ ucfirst($alumno->genero) }}</p>
-                                            <p><strong>Curso:</strong> {{ $alumno->curso->name }}</p>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <p><strong>Dirección:</strong> {{ $alumno->direccion }}</p>
-                                            <p><strong>Teléfono:</strong> {{ $alumno->telefono }}</p>
-                                            <p><strong>Nacionalidad:</strong> {{ $alumno->nacionalidad }}</p>
-                                            <p><strong>Condición:</strong> {{ ucfirst($alumno->condition) }}</p>
-                                        </div>
-                                    </div>
+                                    @include('school.partials.datos_personales', ['usuario' => $alumno->user])
+                                    @include('school.alumnos.inscripciones')
                                 </div>
 
                                 <!-- Datos del Tutor -->

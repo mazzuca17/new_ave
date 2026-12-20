@@ -1,4 +1,8 @@
-@extends('layouts.app')
+@extends('layouts.global')
+
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/presentacion-ave01307.css') }}">
+@endpush
 
 @section('content')
 <div class="container">
