@@ -1,36 +1,25 @@
-<div class="page-aside">
-    <div class="aside-header">
-        <div class="title">Mensajería</div>
-        <div class="aside-compose">
-            <a href="{{ route('mensajes.create') }}" class="text-white btn btn-primary btn-block fw-mediumbold">
-                <i class="fas fa-pencil-alt mr-1"></i> Redactar
-            </a>
-        </div>
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/mensajeria-institucional.css') }}">
+@endpush
+<nav class="d-flex flex-wrap align-items-center mb-2" aria-label="Bandejas de mensajes">
+    <a class="btn btn-primary mr-2 mb-2" href="{{ route('mensajes.create') }}" @if(request()->routeIs('mensajes.create', 'mensajes.forward')) aria-current="page" @endif><i class="fas fa-pencil-alt mr-1"></i> Redactar</a>
+    @foreach (['index' => 'Recibidos', 'enviados' => 'Enviados', 'drafts' => 'Borradores'] as $ruta => $nombre)
+        @php($activa = request()->routeIs('mensajes.'.$ruta, 'mensajes.'.(['index' => 'show', 'enviados' => 'show_sent', 'drafts' => 'edit'][$ruta])))
+        <a class="btn {{ $activa ? 'btn-secondary active' : 'btn-light' }} mr-2 mb-2" href="{{ route('mensajes.'.$ruta) }}" @if($activa) aria-current="page" @endif>
+            {{ $nombre }}
+            @if ($ruta === 'index' && $count_no_read)
+                <span class="badge badge-primary">{{ $count_no_read }}</span>
+            @endif
+        </a>
+    @endforeach
+</nav>
+@if (session('status'))
+    <div class="alert alert-success">{{ session('status') }}</div>
+@endif
+@if ($errors->any())
+    <div class="alert alert-danger">
+        @foreach ($errors->all() as $error)
+            <div>{{ $error }}</div>
+        @endforeach
     </div>
-
-    <div class="aside-nav collapse" id="email-app-nav">
-        <ul class="nav">
-            <li class="{{ request()->routeIs('mensajes.index') ? 'active' : '' }}">
-                <a href="{{ route('mensajes.index') }}">
-                    <i class="fas fa-inbox mr-1"></i> Recibidos
-                    @if ($count_no_read > 0)
-                        <span class="badge badge-primary float-right">{{ $count_no_read }}</span>
-                    @endif
-                </a>
-            </li>
-
-            <li class="{{ request()->routeIs('mensajes.enviados') ? 'active' : '' }}">
-                <a href="{{ route('mensajes.enviados') }}">
-                    <i class="fas fa-paper-plane mr-1"></i> Enviados
-                </a>
-            </li>
-
-            <li class="{{ request()->routeIs('mensajes.create') ? 'active' : '' }}">
-                <a href="{{ route('mensajes.create') }}">
-                    <i class="fas fa-envelope mr-1"></i> Enviar mensaje
-                </a>
-            </li>
-
-        </ul>
-    </div>
-</div>
+@endif

@@ -86,6 +86,12 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
         Route::get('', [EmailController::class, 'index'])->name('index'); // Lista de mensajes
         Route::get('crear', [EmailController::class, 'create'])->name('create'); // Crear mensaje
         Route::post('enviar', [EmailController::class, 'send'])->name('send'); // Enviar mensaje
+        Route::get('borradores', [EmailController::class, 'drafts'])->name('drafts');
+        Route::post('borradores', [EmailController::class, 'saveDraft'])->name('save_draft');
+        Route::get('borradores/{id}', [EmailController::class, 'edit'])->whereNumber('id')->name('edit');
+        Route::delete('borradores/{id}', [EmailController::class, 'discardDraft'])->whereNumber('id')->name('discard_draft');
+        Route::get('{id}/reenviar', [EmailController::class, 'forward'])->whereNumber('id')->name('forward');
+        Route::patch('{id}/lectura', [EmailController::class, 'read'])->whereNumber('id')->name('read');
         Route::get('enviados', [EmailController::class, 'sent'])->name('enviados'); // 🔄 Mover aquí
         Route::post('{id}/reply', [EmailController::class, 'reply'])->name('reply');
         Route::get('{id_mensaje}', [EmailController::class, 'show'])->name('show'); // Ver mensaje

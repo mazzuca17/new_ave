@@ -1,0 +1,77 @@
+.mensajeria .page-inner {
+    padding: 1.25rem 1rem;
+}
+
+#campo-destinatarios {
+    height: auto;
+    min-height: 42px;
+    padding: .25rem .5rem;
+    cursor: text;
+}
+
+#campo-destinatarios:focus-within {
+    border-color: #1572e8;
+    box-shadow: 0 0 0 .1rem rgba(21, 114, 232, .15);
+}
+
+#etiquetas-destinatarios,
+#etiquetas-grupos {
+    max-width: 100%;
+    min-width: 0;
+}
+
+#buscar-destinatarios {
+    flex: 1 1 12rem;
+    min-width: 0;
+    width: 100%;
+    border: 0;
+    outline: 0;
+    padding: .4rem;
+    background: transparent;
+}
+
+.mensajeria-etiqueta {
+    max-width: 100%;
+    white-space: normal;
+    text-align: left;
+}
+
+.mensajeria-etiqueta span,
+.mensajeria-nombre {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.mensajeria-avatar {
+    width: 28px;
+    height: 28px;
+    object-fit: cover;
+    font-size: .75rem;
+}
+
+#desplegable-destinatarios {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 10;
+}
+
+#resultados-destinatarios {
+    max-height: 240px;
+    overflow-y: auto;
+}
+
+.mensajeria-resultado {
+    cursor: pointer;
+}
+
+.mensajeria-resultado:hover {
+    background-color: #f1f1f1;
+}
+
+@media (min-width: 992px) {
+    .mensajeria .page-inner {
+        padding: 1.5rem 2rem;
+    }
+}

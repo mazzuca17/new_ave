@@ -15,7 +15,18 @@ class Emails extends Model
         'subject',
         'body',
         'has_attachments',
+        'is_draft',
     ];
+
+    protected $casts = ['is_draft' => 'boolean'];
+
+    public function scopeEstadoBorrador($consulta, bool $borrador)
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasColumn('emails', 'is_draft')) {
+            return $borrador ? $consulta->whereRaw('1 = 0') : $consulta;
+        }
+        return $consulta->where('is_draft', $borrador);
+    }
 
     public function sender()
     {

@@ -1,64 +1,29 @@
 @extends('layouts.app_system')
 
 @section('content')
-    <link rel="stylesheet" href="{{ asset('css/messages.css') }}">
-    <div class="content">
-        <div class="container container-full" style="max-width: none !important">
-            <div class="page-inner page-inner-fill">
-                <div class="page-with-aside mail-wrapper bg-white">
-                    @include('messages.options')
-                    <div class="page-content mail-content">
-                        <div class="inbox-head d-lg-flex d-block">
-                            <h3>Enviados</h3>
-                            <form action="{{ route('mensajes.index') }}" method="GET" class="ml-auto">
-                                <div class="input-group">
-                                    <input type="text" name="q" value="{{ request('q') }}"
-                                        placeholder="Buscar mensajes..." class="form-control">
-                                    <div class="input-group-append">
-                                        <span class="input-group-text">
-                                            <i class="fa fa-search search-icon"></i>
-                                        </span>
-                                    </div>
-                                </div>
-                            </form>
-
-                        </div>
-                        <div class="inbox-body">
-
-                            @forelse ($messages as $item)
-                                <div class="email-list">
-                                    <a href="{{ route('mensajes.show_sent', $item->id) }}" class="email-list-item "
-                                        aria-label="Ver mensaje de {{ $item->sender->name }}">
-                                        <article class="email-list-detail">
-                                            <span class="date float-right">
-                                                @if ($item->attachments->count() > 0)
-                                                    <i class="fa fa-paperclip paperclip" aria-hidden="true"></i>
-                                                @endif
-                                                {{ $item->created_at->format('d M') }}
-                                            </span>
-                                            <span class="from">Para: {{ $item->recipients[0]->recipient->last_name }},
-                                                {{ $item->recipients[0]->recipient->name }} </span>
-                                            <p class="msg mb-0">{{ $item->subject }}</p>
-                                        </article>
-                                    </a>
-                                </div>
-                            @empty
-                                <div class="email-list-detail">
-                                    <p class="msg text-center">No has enviado mensajes.</p>
-                                </div>
-                            @endforelse
-                            <div class="mt-4 d-flex justify-content-center">
-                                {{ $messages->links() }}
-                            </div>
-
-
-
-                        </div>
-                    </div>
-
-
+    <div class="container mensajeria"><div class="page-inner">
+        <h2 class="page-title">Mensajería interna</h2>
+        @include('messages.options')
+        <div class="card"><div class="card-body">
+            <h3 class="card-title mb-3">{{ $borradores ? 'Borradores' : 'Enviados' }}</h3>
+            @if ($borradores && !\Illuminate\Support\Facades\Schema::hasColumn('emails', 'is_draft'))
+                <div class="alert alert-info">Los borradores estarán disponibles al aplicar la migración de mensajería.</div>
+            @endif
+            @include('messages.filtros', ['recibidos' => false])
+            @forelse ($messages as $item)
+                <div class="border-bottom py-3">
+                    <a class="font-weight-bold d-block" style="overflow-wrap: anywhere" href="{{ route($borradores ? 'mensajes.edit' : 'mensajes.show_sent', $item->id) }}">{{ $item->subject ?: '(Sin asunto)' }}</a>
+                    <div style="overflow-wrap: anywhere">Para: {{ $item->recipients->pluck('recipient.name')->implode(', ') ?: 'Sin destinatarios' }}</div>
+                    <small class="text-muted">{{ $item->updated_at->format('d/m/Y H:i') }}</small>
+                    @unless ($borradores)
+                        <span class="badge badge-light">{{ $item->recipients->where('is_read', true)->count() }}/{{ $item->recipients->count() }} leídos</span>
+                    @endunless
+                    @if ($item->attachments->isNotEmpty())<span class="badge badge-light"><i class="fas fa-paperclip"></i> Adjuntos</span>@endif
                 </div>
-            </div>
-        </div>
-    </div>
+            @empty
+                <div class="text-center text-muted py-4"><i class="fas fa-envelope fa-2x mb-2"></i><p>{{ $borradores ? 'No hay borradores.' : 'No has enviado mensajes.' }}</p></div>
+            @endforelse
+            <div class="mt-3">{{ $messages->links() }}</div>
+        </div></div>
+    </div></div>
 @endsection

@@ -290,6 +290,103 @@ class AislamientoInstitucionalTest extends InstitutionTestCase
         $this->get(route('notifications.index'))->assertOk()->assertSee('Notificacion-B-privada')->assertDontSee('Notificacion-A-privada');
     }
 
+    public function test_borrador_privado_se_envia_a_varios_destinatarios_sin_duplicados(): void
+    {
+        $primero = $this->perfil('Alumno', $this->otra->school_id);
+        $segundo = $this->perfil('Alumno', $this->otra->school_id);
+        $ajeno = $this->perfil('Alumno', $this->escuela->id);
+        $this->get(route('mensajes.create'))->assertOk()
+            ->assertSee('buscar-destinatarios')->assertSee('role:Alumno')
+            ->assertSee('role="combobox"', false)->assertSee('aria-expanded="false"', false)
+            ->assertSee('id="desplegable-destinatarios" class="border rounded bg-white shadow-sm" hidden', false)
+            ->assertSee('id="grupo-destinatarios"', false)->assertSee('class="container mensajeria"', false)
+            ->assertDontSee('type="checkbox" name="to[]"', false)
+            ->assertSee($primero->user->name)->assertDontSee($ajeno->user->name);
+        $datos = ['to' => ['role:Alumno', (string) $primero->user_id, (string) $segundo->user_id, (string) $primero->user_id],
+            'subject' => 'Borrador privado', 'message' => '<script>alert(1)</script>', 'context_token' => str_repeat('a', 64)];
+        $this->postJson(route('mensajes.save_draft'), $datos)->assertOk();
+        $mensaje = Emails::where('subject', $datos['subject'])->sole();
+        $this->assertTrue($mensaje->is_draft);
+        $this->assertCount(2, $mensaje->recipients);
+        Notification::assertNothingSent();
+        $this->get(route('mensajes.drafts'))->assertOk()->assertSee($datos['subject']);
+        $this->get(route('mensajes.edit', $mensaje->id))->assertOk()
+            ->assertSee('etiquetas-destinatarios')->assertSee('aria-current="page"', false)
+            ->assertSee('name="to[]" value="'.$primero->user_id.'"', false)
+            ->assertSee('name="to[]" value="'.$segundo->user_id.'"', false);
+        $this->get(route('mensajes.enviados'))->assertOk()->assertDontSee($datos['subject']);
+        $this->entrar($primero->user, $this->otra->school_id, 'Alumno');
+        $this->get(route('mensajes.show', $mensaje->id))->assertNotFound();
+        $this->get(route('mensajes.edit', $mensaje->id))->assertNotFound();
+        $this->postJson(route('mensajes.send'), $datos + ['draft_id' => $mensaje->id])->assertUnprocessable();
+        $this->entrar($this->usuario, $this->otra->school_id, 'Colegio');
+        $this->postJson(route('mensajes.send'), $datos + ['draft_id' => $mensaje->id])->assertOk();
+        $this->assertFalse($mensaje->fresh()->is_draft);
+        Notification::assertSentTo([$primero->user, $segundo->user], AnnouncementNotification::class);
+        $this->entrar($primero->user, $this->otra->school_id, 'Alumno');
+        $this->get(route('mensajes.show', $mensaje->id))->assertOk()->assertSee($datos['subject'])->assertDontSee('<script>alert(1)</script>', false);
+        $this->assertTrue((bool) $mensaje->recipients()->where('recipient_id', $primero->user_id)->value('is_read'));
+        $this->entrar($this->usuario, $this->otra->school_id, 'Colegio');
+        $this->get(route('mensajes.show_sent', $mensaje->id))->assertOk()
+            ->assertSee('1 de 2 leyeron el mensaje')->assertSee('Sin leer')->assertSee('aria-current="page"', false);
+        $this->entrar($primero->user, $this->otra->school_id, 'Alumno');
+        $this->patch(route('mensajes.read', $mensaje->id), ['is_read' => '0', 'context_token' => str_repeat('a', 64)])->assertRedirect();
+        $this->get(route('mensajes.index', ['read' => '0', 'q' => 'Borrador']))->assertOk()->assertSee($datos['subject']);
+        $this->get(route('mensajes.index', ['read' => '1']))->assertOk()->assertDontSee($datos['subject']);
+    }
+
+    public function test_reenvio_copia_adjuntos_y_rechaza_original_ajeno(): void
+    {
+        Storage::fake('local');
+        $destino = $this->perfil('Alumno', $this->otra->school_id);
+        $mensaje = Emails::create(['school_id' => $this->otra->school_id, 'sender_id' => $this->usuario->id,
+            'subject' => 'Original', 'body' => 'Contenido']);
+        Storage::disk('local')->put('private/ave012/mensajes/original.txt', 'Adjunto privado');
+        $mensaje->attachments()->create(['file_path' => 'private/ave012/mensajes/original.txt', 'file_name' => 'original.txt']);
+        $datos = ['to' => [(string) $destino->user_id], 'subject' => 'RV: Original', 'message' => 'Contenido',
+            'forward_id' => $mensaje->id, 'context_token' => str_repeat('a', 64)];
+        $this->postJson(route('mensajes.send'), $datos)->assertOk();
+        $nuevo = Emails::where('subject', 'RV: Original')->sole();
+        $adjunto = $nuevo->attachments()->sole();
+        $this->assertNotSame('private/ave012/mensajes/original.txt', $adjunto->file_path);
+        $this->assertSame('Adjunto privado', Storage::disk('local')->get($adjunto->file_path));
+        $this->entrar($this->usuario, $this->escuela->id, 'Colegio');
+        $this->get(route('mensajes.forward', $mensaje->id))->assertNotFound();
+    }
+
+    public function test_imagenes_inline_de_mensajeria_exigen_participacion_y_mime_real(): void
+    {
+        Storage::fake('local');
+        $destino = $this->perfil('Alumno', $this->otra->school_id);
+        $ajeno = $this->perfil('Alumno', $this->otra->school_id);
+        $mensaje = Emails::create(['school_id' => $this->otra->school_id, 'sender_id' => $this->usuario->id,
+            'subject' => 'Imagen protegida', 'body' => 'Contenido']);
+        $mensaje->recipients()->create(['recipient_id' => $destino->user_id]);
+        Storage::disk('local')->put('private/ave012/mensajes/imagen.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOZkAAAAASUVORK5CYII='));
+        Storage::disk('local')->put('private/ave012/mensajes/falsa.png', '<html>Contenido</html>');
+        $imagen = $mensaje->attachments()->create(['file_path' => 'private/ave012/mensajes/imagen.png', 'file_name' => 'imagen.png', 'mime_type' => 'image/png']);
+        $falsa = $mensaje->attachments()->create(['file_path' => 'private/ave012/mensajes/falsa.png', 'file_name' => 'falsa.png', 'mime_type' => 'image/png']);
+        $url = route('adjuntos.descargar', ['mensaje', $imagen->id, 'imagen' => 1]);
+        $this->entrar($destino->user, $this->otra->school_id, 'Alumno');
+        $this->get(route('mensajes.show', $mensaje->id))->assertOk()->assertSee('imagen.png');
+        $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/png')->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->get(route('adjuntos.descargar', ['mensaje', $falsa->id, 'imagen' => 1]))->assertDownload('falsa.png');
+        $this->entrar($ajeno->user, $this->otra->school_id, 'Alumno');
+        $this->get($url)->assertForbidden();
+    }
+
+    public function test_busqueda_de_enviados_conserva_filtros_y_paginacion(): void
+    {
+        for ($numero = 1; $numero <= 12; $numero++) {
+            Emails::create(['school_id' => $this->otra->school_id, 'sender_id' => $this->usuario->id,
+                'subject' => 'Paginación QA '.$numero, 'body' => 'Texto para buscar']);
+        }
+        $this->get(route('mensajes.enviados', ['q' => 'Texto para buscar']))->assertOk()
+            ->assertSee('Paginación QA 12')->assertDontSee('Paginación QA 1<', false)->assertSee('page=2');
+        $this->get(route('mensajes.enviados', ['q' => 'Texto para buscar', 'page' => 2]))->assertOk()
+            ->assertSee('Paginación QA 1')->assertDontSee('Paginación QA 12');
+    }
+
     public function test_descargas_exigen_institucion_y_participacion_sin_exponer_ruta_publica(): void
     {
         Storage::fake('local');

@@ -24,7 +24,7 @@ class AnnouncementNotification extends Notification implements ShouldQueue
     // 📌 Métodos de entrega: base de datos y correo
     public function via($notifiable)
     {
-        return ['database', 'mail'];
+        return ['database'];
     }
 
     // 📌 Notificación por correo

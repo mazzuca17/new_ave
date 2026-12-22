@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Materias;
+use App\Models\ResponsabilidadAlumno;
 use App\Models\Schools;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +55,7 @@ class AccesoInstitucionalService
         return User::whereHas('memberships', function ($consulta) use ($institucion) {
             $consulta->where('school_id', $institucion)->where('status', 'activa');
         })->get()->filter(function ($usuario) use ($servicio, $institucion) {
+            if ($servicio->esSuperadmin($usuario)) { return false; }
             $contextos = $servicio->contextosValidos($usuario)->where('school_id', $institucion);
             $usuario->setRelation('roles', $contextos->pluck('role')->unique('id')->values());
             return $contextos->isNotEmpty();
@@ -62,15 +64,31 @@ class AccesoInstitucionalService
 
     public function destinatarios()
     {
+        $institucion = $this->institucion()->id;
         $rol = app(InstitutionContextService::class)->rolActivo(auth()->user());
+        abort_unless($this->puedeUsarMensajeria(auth()->user(), $rol, $institucion), 403);
         $materias = $this->materias();
-        return $this->usuarios()->filter(function ($usuario) use ($rol, $materias) {
+        return $this->usuarios()->filter(function ($usuario) use ($rol, $materias, $institucion) {
             if ($usuario->id === auth()->id()) { return false; }
+            $usuario->setRelation('roles', $usuario->roles->filter(function ($perfil) use ($usuario, $institucion) {
+                return $this->puedeUsarMensajeria($usuario, $perfil->name, $institucion);
+            })->values());
+            if ($usuario->roles->isEmpty()) { return false; }
             if ($rol === 'Colegio' || $usuario->roles->contains('name', 'Colegio')) { return true; }
             return $usuario->roles->contains(function ($perfil) use ($usuario, $rol, $materias) {
                 if ($rol !== 'Docente' && $perfil->name !== 'Docente') { return false; }
                 return $materias->intersect($this->materias($usuario, $perfil->name))->isNotEmpty();
             });
         })->values();
+    }
+
+    public function puedeUsarMensajeria(User $usuario, ?string $rol, int $institucion): bool
+    {
+        if (!in_array($rol, ['Colegio', 'Docente', 'Alumno', 'Padre'], true)) { return false; }
+        if ($rol !== 'Padre') { return true; }
+        return ResponsabilidadAlumno::where('school_id', $institucion)->where('destinatario_id', $usuario->id)
+            ->get()->contains(function ($responsabilidad) {
+                return app(ResponsabilidadAlumnoService::class)->efectiva($responsabilidad);
+            });
     }
 }
