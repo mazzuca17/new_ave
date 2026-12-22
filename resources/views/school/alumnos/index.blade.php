@@ -62,7 +62,7 @@
             let table = $('#alumnosTable').DataTable({
                 processing: true,
                 serverSide: true,
-                ajax: "{{ route('school.alumnos.data') }}",
+                ajax: "{{ route('school.alumnos.data', isset($cursoId) ? ['curso_id' => $cursoId] : []) }}",
                 columns: [{
                         data: 'last_name',
                         name: 'user.last_name'

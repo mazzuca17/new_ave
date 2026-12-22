@@ -59,7 +59,13 @@ Route::get('familia/alumnos/{id}/autorizacion', [\App\Http\Controllers\Responsab
 
 Route::middleware(['auth', 'institution', 'context'])->group(function () {
 
+    Route::get('adjuntos/{tipo}/{id}', [\App\Http\Controllers\AdjuntoInstitucionalController::class, 'descargar'])
+        ->where('tipo', 'mensaje|foro')->whereNumber('id')->name('adjuntos.descargar');
+
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+
+    Route::get('school/materias/{id_materia}', [MateriasController::class, 'showDetail'])
+        ->whereNumber('id_materia')->middleware('role:Colegio|Docente|Alumno')->name('school.materias.details');
 
     Route::prefix('foros')->as('forums.')->group(function () {
         Route::get('', [ForumController::class, 'index'])->name('index');
@@ -158,7 +164,7 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
             Route::get('edit/{id_materia}', [MateriasController::class, 'showFormEdit'])->name('edit');
             Route::post('save_edit', [MateriasController::class, 'saveEdit'])->name('save_edit');
             // perfil de la materia, detalle del mismo
-            Route::get('{id_materia}', [MateriasController::class, 'showDetail'])->name('details');
+
         });
 
         // Cursos

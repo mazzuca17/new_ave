@@ -107,11 +107,6 @@
                     <span class="sub-item">Ver foros</span>
                 </a>
             </li>
-            <li>
-                <a href="{{ route('forums.create') }}">
-                    <span class="sub-item">Crear foro</span>
-                </a>
-            </li>
         </ul>
     </div>
 </li>
@@ -210,6 +205,7 @@
     </div>
 </li>
 
+@if ((int) Auth::user()->school_id === (int) $contextoNavegacion['school_id'])
 <li class="nav-item">
     <a data-toggle="collapse" href="#configuracion" class="collapsed" aria-expanded="false">
         <i class="fas fa-cogs"></i>
@@ -236,3 +232,5 @@
         </ul>
     </div>
 </li>
+
+@endif

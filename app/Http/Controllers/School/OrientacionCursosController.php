@@ -19,7 +19,7 @@ class OrientacionCursosController extends Controller
 
     public function getData(Request $request)
     {
-        $orientations = OrientacionCursos::where('school_id', Auth::user()->school->id)
+        $orientations = OrientacionCursos::where('school_id', $this->institucionActiva()->id)
             ->get();
 
         return DataTables::of($orientations)
@@ -53,8 +53,9 @@ class OrientacionCursosController extends Controller
 
     public function store(Request $request)
     {
+        $request->validate(['name' => 'required|string|max:255', 'description' => 'nullable|string|max:2000']);
         $data = OrientacionCursos::create([
-            'school_id'  => Auth::user()->school->id,
+            'school_id'  => $this->institucionActiva()->id,
             'name'       => $request->get('name'),
             'description'  => $request->get('description'),
             'created_at' => Carbon::now(),
@@ -67,5 +68,19 @@ class OrientacionCursosController extends Controller
             Session::flash('danger', 'Hubo un problema al crear la orientación.');
         }
         return redirect()->route('school.courses.orientation.create'); // Redirige de nuevo a la página anterior
+    }
+
+    public function showEditForm(int $id)
+    {
+        $data = OrientacionCursos::where('school_id', $this->institucionActiva()->id)->findOrFail($id);
+        return view('school.courses.orientacion.create', compact('data'));
+    }
+
+    public function saveEdit(Request $request)
+    {
+        $datos = $request->validate(['id' => 'required|integer', 'name' => 'required|string|max:255', 'description' => 'nullable|string|max:2000']);
+        OrientacionCursos::where('school_id', $this->institucionActiva()->id)->findOrFail($datos['id'])
+            ->update(['name' => $datos['name'], 'description' => $datos['description'] ?? null]);
+        return redirect()->route('school.courses.orientation.index')->with('success', 'Orientación actualizada correctamente.');
     }
 }

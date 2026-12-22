@@ -19,7 +19,7 @@ class CiclosLectivosController extends Controller
 
     public function getData(Request $request)
     {
-        $data = AcademicYears::where('school_id', Auth::user()->school->id);
+        $data = AcademicYears::where('school_id', $this->institucionActiva()->id);
         return DataTables::of($data)
             ->addColumn('name', function ($ciclo) {
                 return $ciclo->name;
@@ -44,6 +44,7 @@ class CiclosLectivosController extends Controller
 
     public function store(Request $request)
     {
+        $request->validate(['name' => 'required|string|max:255', 'start_date' => 'required|date', 'end_date' => 'required|date|after_or_equal:start_date']);
         // validamos si la fecha de inicio no es posterior a la de cierre
         if ($request->get('start_date') > $request->get('end_date')) {
             return back()->withErrors(['message' => 'Debe seleccionar un curso y una materia para este tipo de evento.']);
@@ -51,7 +52,7 @@ class CiclosLectivosController extends Controller
 
         // Guardamos los datos
         $validate_create = AcademicYears::create([
-            'school_id'  => Auth::user()->school->id,
+            'school_id'  => $this->institucionActiva()->id,
             'name'       => $request->get('name'),
             'start_date' => $request->get('start_date'),
             'end_date'   => $request->get('end_date'),

@@ -23,10 +23,10 @@ class ForumController extends Controller
         $subjectIds = $this->getUserSubjectIds($user);
 
         $materias = Materias::query()
-            ->where('school_id', $user->school_id)
+            ->where('school_id', $this->institucionActiva()->id)
             ->whereIn('id', $subjectIds)
             ->with(['cursos', 'forums' => function ($query) {
-                $query->withCount('messages')->orderByDesc('updated_at');
+                $query->where('school_id', $this->institucionActiva()->id)->withCount('messages')->orderByDesc('updated_at');
             }])
             ->orderBy('nombre')
             ->get();
@@ -36,10 +36,11 @@ class ForumController extends Controller
 
     public function create()
     {
-        $this->authorizeManagement();
+        abort_unless(app(InstitutionContextService::class)->rolActivo(Auth::user()) === 'Docente', 403);
 
         $materias = Materias::query()
-            ->where('school_id', Auth::user()->school_id)
+            ->where('school_id', $this->institucionActiva()->id)
+            ->whereIn('id', $this->getUserSubjectIds(Auth::user()))
             ->orderBy('nombre')
             ->get();
 
@@ -52,16 +53,16 @@ class ForumController extends Controller
 
     public function store(Request $request)
     {
-        $this->authorizeManagement();
+        abort_unless(app(InstitutionContextService::class)->rolActivo(Auth::user()) === 'Docente', 403);
 
         $validated = $request->validate([
-            'materia_id' => 'required|exists:materias,id',
+            'materia_id' => ['required', 'integer', \Illuminate\Validation\Rule::in($this->getUserSubjectIds(Auth::user())->all())],
             'title' => 'required|string|max:150',
             'description' => 'nullable|string|max:2000',
         ]);
 
         Forum::create([
-            'school_id' => Auth::user()->school_id,
+            'school_id' => $this->institucionActiva()->id,
             'materia_id' => $validated['materia_id'],
             'title' => $validated['title'],
             'description' => $validated['description'] ?? null,
@@ -76,7 +77,7 @@ class ForumController extends Controller
     public function show($id)
     {
         $forum = Forum::with(['materia.cursos', 'messages.user', 'messages.attachments', 'messages.comments.user'])
-            ->findOrFail($id);
+            ->where('school_id', $this->institucionActiva()->id)->findOrFail($id);
 
         $this->authorizeForumAccess($forum);
 
@@ -86,10 +87,12 @@ class ForumController extends Controller
     public function edit($id)
     {
         $this->authorizeManagement();
-        $forum = Forum::findOrFail($id);
+        $forum = $this->foros()->findOrFail($id);
+        $this->authorizeForumAccess($forum);
 
         $materias = Materias::query()
-            ->where('school_id', Auth::user()->school_id)
+            ->where('school_id', $this->institucionActiva()->id)
+            ->whereIn('id', $this->getUserSubjectIds(Auth::user()))
             ->orderBy('nombre')
             ->get();
 
@@ -103,10 +106,11 @@ class ForumController extends Controller
     public function update(Request $request, $id)
     {
         $this->authorizeManagement();
-        $forum = Forum::findOrFail($id);
+        $forum = $this->foros()->findOrFail($id);
+        $this->authorizeForumAccess($forum);
 
         $validated = $request->validate([
-            'materia_id' => 'required|exists:materias,id',
+            'materia_id' => ['required', 'integer', \Illuminate\Validation\Rule::in($this->getUserSubjectIds(Auth::user())->all())],
             'title' => 'required|string|max:150',
             'description' => 'nullable|string|max:2000',
         ]);
@@ -124,7 +128,8 @@ class ForumController extends Controller
     public function toggleStatus($id)
     {
         $this->authorizeManagement();
-        $forum = Forum::findOrFail($id);
+        $forum = $this->foros()->findOrFail($id);
+        $this->authorizeForumAccess($forum);
 
         $forum->is_active = !$forum->is_active;
         $forum->disabled_at = $forum->is_active ? null : now();
@@ -136,7 +141,7 @@ class ForumController extends Controller
 
     public function storeMessage(Request $request, $forumId)
     {
-        $forum = Forum::findOrFail($forumId);
+        $forum = $this->foros()->findOrFail($forumId);
         $this->authorizeForumAccess($forum);
 
         if (!$forum->is_active) {
@@ -148,7 +153,7 @@ class ForumController extends Controller
             'attachments.*' => 'file|max:5120|mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx,zip',
         ]);
 
-        DB::transaction(function () use ($validated, $request, $forum) {
+        app(\App\Services\AdjuntosInstitucionalesService::class)->transaccion(function ($archivos) use ($validated, $request, $forum) {
             $message = ForumMessage::create([
                 'forum_id' => $forum->id,
                 'user_id' => Auth::id(),
@@ -157,12 +162,12 @@ class ForumController extends Controller
 
             if ($request->hasFile('attachments')) {
                 foreach ($request->file('attachments') as $file) {
-                    $path = $file->store('forum_attachments', 'public');
+                    $path = $archivos->guardar($file, 'foros');
                     ForumMessageAttachment::create([
                         'forum_message_id' => $message->id,
                         'file_path' => $path,
                         'file_name' => $file->getClientOriginalName(),
-                        'mime_type' => $file->getClientMimeType(),
+                        'mime_type' => $file->getMimeType(),
                         'file_size' => $file->getSize(),
                     ]);
                 }
@@ -179,7 +184,7 @@ class ForumController extends Controller
 
     public function storeComment(Request $request, $forumId, $messageId)
     {
-        $forum = Forum::findOrFail($forumId);
+        $forum = $this->foros()->findOrFail($forumId);
         $this->authorizeForumAccess($forum);
 
         if (!$forum->is_active) {
@@ -211,69 +216,34 @@ class ForumController extends Controller
     private function authorizeForumAccess(Forum $forum)
     {
         $user = Auth::user();
-        if ((int) $forum->school_id !== (int) $user->school_id) {
+        if ((int) $forum->school_id !== (int) $this->institucionActiva()->id) {
             abort(403);
         }
 
+        abort_unless($forum->materia && (int) $forum->materia->school_id === (int) $forum->school_id, 403);
         $subjectIds = $this->getUserSubjectIds($user);
         if (!$subjectIds->contains((int) $forum->materia_id)) {
             abort(403);
         }
     }
 
+    private function foros()
+    {
+        return Forum::where('school_id', $this->institucionActiva()->id);
+    }
+
     private function getUserSubjectIds(User $user)
     {
-        if (app(InstitutionContextService::class)->rolActivo($user) === 'Colegio') {
-            return Materias::where('school_id', $user->school_id)->pluck('id');
-        }
-
-        if (app(InstitutionContextService::class)->rolActivo($user) === 'Docente') {
-            return DB::table('subject_teacher as st')
-                ->whereNull('st.finalizada_at')
-                ->join('profesors as p', 'p.id', '=', 'st.teacher_id')
-                ->where('p.school_id', $user->school_id)
-                ->where('p.user_id', $user->id)
-                ->pluck('st.subject_courses_id')
-                ->unique()
-                ->values();
-        }
-
-        if (in_array(app(InstitutionContextService::class)->rolActivo($user), ['Alumno', 'Estudiante'], true)) {
-            return DB::table('students')
-                ->join('materias', 'materias.curso_id', '=', 'students.curso_id')
-                ->where('students.user_id', $user->id)
-                ->pluck('materias.id')
-                ->unique()
-                ->values();
-        }
-
-        return collect();
+        return app(\App\Services\AccesoInstitucionalService::class)->materias($user);
     }
 
     private function getForumUsers(Forum $forum)
     {
-        $teacherUserIds = DB::table('subject_teacher as st')
-            ->whereNull('st.finalizada_at')
-            ->join('profesors as p', 'p.id', '=', 'st.teacher_id')
-            ->where('p.school_id', $forum->school_id)
-            ->where('st.subject_courses_id', $forum->materia_id)
-            ->pluck('p.user_id');
-
-        $studentUserIds = DB::table('materias')
-            ->join('students', 'students.curso_id', '=', 'materias.curso_id')
-            ->where('materias.id', $forum->materia_id)
-            ->pluck('students.user_id');
-
-        $schoolUsers = User::role('Colegio')
-            ->where('school_id', $forum->school_id)
-            ->pluck('id');
-
-        $userIds = $teacherUserIds
-            ->merge($studentUserIds)
-            ->merge($schoolUsers)
-            ->unique()
-            ->values();
-
-        return User::whereIn('id', $userIds)->get();
+        $acceso = app(\App\Services\AccesoInstitucionalService::class);
+        return $acceso->usuarios()->filter(function ($usuario) use ($acceso, $forum) {
+            return $usuario->roles->contains(function ($rol) use ($usuario, $acceso, $forum) {
+                return $acceso->materias($usuario, $rol->name)->contains((int) $forum->materia_id);
+            });
+        });
     }
 }

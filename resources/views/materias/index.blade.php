@@ -61,7 +61,7 @@
             let table = $('#cicloslectivosTable').DataTable({
                 processing: true,
                 serverSide: true,
-                ajax: "{{ route('school.materias.data') }}",
+                ajax: "{{ route('school.materias.data', isset($cursoId) ? ['curso_id' => $cursoId] : []) }}",
                 columns: [{
                         data: 'code',
                         name: 'code'

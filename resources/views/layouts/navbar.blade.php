@@ -1,7 +1,12 @@
  <!-- Navbar Header -->
  <nav class="navbar navbar-header navbar-expand-lg" data-background-color="dark2">
 
-     <div class="container-fluid">
+     <div class="container-fluid flex-wrap">
+         @auth
+             <div class="text-white py-1 mr-2 d-none d-lg-block" style="min-width: 0; max-width: 100%; font-size: .85rem;">
+                 @include('layouts.contexto_activo')
+             </div>
+         @endauth
          <ul class="navbar-nav topbar-nav ml-md-auto align-items-center">
              @auth
              <li class="nav-item dropdown hidden-caret">
@@ -54,7 +59,7 @@
                              </div>
                          </div>
                      </li>
-                     @if ($rolEncabezado === 'Superadmin' || ($contextoNavegacion && (int) Auth::user()->school_id === (int) $contextoNavegacion['school_id']))
+                     @if ($rolEncabezado === 'Superadmin' || ($contextoNavegacion))
                      <li>
                          <a class="see-all" href="{{ route('notifications.index') }}">
                              Ver todas las notificaciones <i class="fa fa-angle-right"></i>
@@ -71,17 +76,17 @@
                      <div class='avatar-sm float-left mr-2'><img src='{{ asset('img/profile.jpg') }}'
                              class='avatar-img'></div>
                  </a>
-                 <ul class="dropdown-menu dropdown-user animated fadeIn">
-                     <div class="dropdown-user-scroll scrollbar-outer">
+                 <ul class="dropdown-menu dropdown-user animated fadeIn dropdown-menu-right" style="width: 290px; max-width: calc(100vw - 24px);">
+                     <div class="dropdown-user-scroll scrollbar-outer" style="overflow-wrap: anywhere;">
                          <li>
                              <div class="dropdown-divider"></div>
-                             <a class="dropdown-item" href="{{ route('institution.context.index') }}">Mis perfiles</a>
-                             <a class="dropdown-item" href="{{ route('invitaciones.index') }}"><i class="fas fa-envelope mr-2" aria-hidden="true"></i>Mis invitaciones</a>
-                             <a class="dropdown-item" href="{{ route('responsabilidades.index') }}"><i class="fas fa-users mr-2" aria-hidden="true"></i>Mis responsabilidades y consentimientos</a>
-                             <a class="dropdown-item" href="{{ route('designaciones.index') }}"><i class="fas fa-user-shield mr-2" aria-hidden="true"></i>Mis designaciones administrativas</a>
-                             <a class="dropdown-item" href="../ayuda.html">Ayuda</a>
+                             <a class="dropdown-item text-wrap" href="{{ route('institution.context.index') }}">Mis perfiles</a>
+                             <a class="dropdown-item text-wrap" href="{{ route('invitaciones.index') }}"><i class="fas fa-envelope mr-2" aria-hidden="true"></i>Mis invitaciones</a>
+                             <a class="dropdown-item text-wrap" href="{{ route('responsabilidades.index') }}"><i class="fas fa-users mr-2" aria-hidden="true"></i>Mis responsabilidades y consentimientos</a>
+                             <a class="dropdown-item text-wrap" href="{{ route('designaciones.index') }}"><i class="fas fa-user-shield mr-2" aria-hidden="true"></i>Mis designaciones administrativas</a>
+                             <a class="dropdown-item text-wrap" href="../ayuda.html">Ayuda</a>
                              <div class="dropdown-divider"></div>
-                             <a class="dropdown-item" href="{{ route('logout') }}"
+                             <a class="dropdown-item text-wrap" href="{{ route('logout') }}"
                                  onclick="event.preventDefault();
                                              document.getElementById('logout-form').submit();">
                                  {{ __('Cerrar sesión') }}

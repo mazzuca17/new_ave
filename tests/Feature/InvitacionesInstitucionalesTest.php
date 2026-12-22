@@ -159,7 +159,8 @@ class InvitacionesInstitucionalesTest extends InstitutionTestCase
         $this->withSession(['institution_context' => ['school_id' => $this->escuela->id, 'role_id' => $this->rol->id,
             'role_period_id' => SchoolUser::find($aceptada->school_user_id)->rolePeriods()->sole()->id,
             'institution_version' => $this->escuela->version_institucional, 'token' => str_repeat('c', 64)]]);
-        $this->get(route('docente.dashboard'))->assertForbidden();
+        $this->get(route('docente.dashboard'))->assertOk();
+        $this->get(route('school.alumnos.index'))->assertForbidden();
     }
 
     public function test_incorpora_nuevo_perfil_y_rol_en_membresia_existente_sin_duplicar_periodos(): void

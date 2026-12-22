@@ -39,11 +39,11 @@ class CoursesController extends Controller
     public function getData(Request $request)
     {
         // Obtener el año lectivo actual
-        $currentYear = AcademicYears::where('status', AcademicYears::STATUS_ACTIVE)->first();
+        $currentYear = AcademicYears::where('school_id', $this->institucionActiva()->id)->where('status', AcademicYears::STATUS_ACTIVE)->first();
 
         // Obtener cursos con orientaciones y materias
-        $courses = Cursos::with(['OrientationCourses', 'academicYearCourses'])
-            ->where('school_id', Auth::user()->school_id)
+        $courses = Cursos::consistentes()->with(['OrientationCourses', 'academicYearCourses'])
+            ->where('school_id', $this->institucionActiva()->id)
             ->get();
 
         return DataTables::of($courses)
@@ -51,7 +51,7 @@ class CoursesController extends Controller
                 return $course->level;
             })
             ->addColumn('orientation', function ($course) {
-                return $course->OrientationCourses->name;
+                return optional($course->OrientationCourses)->name;
             })
             ->addColumn('students_count', function ($course) use ($currentYear) {
                 if (!$currentYear) return 0;
@@ -62,7 +62,8 @@ class CoursesController extends Controller
 
                 if (!$academicYearCourse) return 0;
 
-                return AcademicYearCourseStudent::where('academic_year_course_id', $academicYearCourse->id)->count();
+                return AcademicYearCourseStudent::where('academic_year_course_id', $academicYearCourse->id)
+                    ->whereHas('student', function ($alumno) use ($course) { $alumno->where('school_id', $course->school_id); })->count();
             })
             ->addColumn('materias_count', function ($course) {
                 return count($course->materias);
@@ -88,7 +89,8 @@ class CoursesController extends Controller
 
     public function destroy($id)
     {
-        $course = Cursos::findOrFail($id);
+        $course = Cursos::consistentes()->where('school_id', $this->institucionActiva()->id)->lockForUpdate()->findOrFail($id);
+        abort_if($course->materias()->exists() || $course->academicYearCourses()->exists() || $course->eventos()->exists(), 409, 'El curso tiene historial asociado y no puede eliminarse.');
         $course->delete();
 
         return response()->json(['message' => 'Curso eliminado correctamente']);
@@ -104,7 +106,7 @@ class CoursesController extends Controller
     public function showFormNew()
     {
         // se busca la data de las orientaciones cargadas
-        $orientation = OrientacionCursos::where('school_id', Auth::user()->school->id)->get();
+        $orientation = OrientacionCursos::consistentes()->where('school_id', $this->institucionActiva()->id)->get();
         return view('school.courses.create', compact('orientation'));
     }
 
@@ -116,40 +118,23 @@ class CoursesController extends Controller
      */
     public function saveNewCourse(Request $request)
     {
-        // Validación previa si el nivel es secundaria y no se envió orientación
-        if ($request->get('nivel') === 'Secundaria' && !$request->get('orientacion_id')) {
-            Session::flash('danger', 'Debes seleccionar una orientación para cursos de secundaria.');
-            return redirect()->back()->withInput();
-        }
-
-        // Crear el curso
-        $curso = Cursos::create([
-            'school_id'   => Auth::user()->school->id,
-            'name'        => $request->get('curso'),
-            'level'       => $request->get('nivel'),
-            'orientation' => $request->get('nivel') === 'Secundaria' ? $request->get('orientacion_id') : null,
-            'created_at'  => Carbon::now(),
-            'updated_at'  => Carbon::now()
+        $datos = $request->validate([
+            'curso' => 'required|string|max:255', 'nivel' => 'required|string|max:255',
+            'orientacion_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('orientacion_cursos', 'id')->where('school_id', $this->institucionActiva()->id)],
         ]);
-
-        // Obtener año lectivo actual (esto puede variar según tu sistema)
-        $academicYear = AcademicYears::where('status', AcademicYears::STATUS_ACTIVE)->first();
-
-        // Asociar curso al año lectivo
-        if ($curso && $academicYear) {
-            AcademicYearCourses::create([
-                'academic_year_id' => $academicYear->id,
-                'course_id'        => $curso->id,
-                'created_at'       => Carbon::now(),
-                'updated_at'       => Carbon::now()
+        return DB::transaction(function () use ($datos) {
+            $ciclos = AcademicYears::where('school_id', $this->institucionActiva()->id)->where('status', AcademicYears::STATUS_ACTIVE)->get();
+            abort_if($ciclos->count() > 1, 409, 'Hay varios ciclos activos. Revisá la configuración institucional.');
+            $curso = Cursos::create([
+                'school_id' => $this->institucionActiva()->id, 'name' => $datos['curso'],
+                'level' => $datos['nivel'], 'orientation' => $datos['orientacion_id'],
             ]);
-        }
-
-        Session::flash('success', 'Curso creado con éxito.');
-        return redirect()->route('school.courses.index');
+            if ($ciclos->isNotEmpty()) {
+                AcademicYearCourses::create(['academic_year_id' => $ciclos->first()->id, 'course_id' => $curso->id]);
+            }
+            return redirect()->route('school.courses.index')->with('success', 'Curso creado con éxito.');
+        });
     }
-
-
     /**
      * showFormEdit
      *
@@ -158,7 +143,7 @@ class CoursesController extends Controller
      */
     public function showFormEdit(int $course_id)
     {
-        $data = Cursos::find($course_id);
+        $data = Cursos::consistentes()->where('school_id', $this->institucionActiva()->id)->findOrFail($course_id);
         return view('school.courses.edit', compact('data'));
     }
 
@@ -170,9 +155,10 @@ class CoursesController extends Controller
      */
     public function saveEdit(Request $request)
     {
+        $request->validate(['course_id' => 'required|integer', 'curso' => 'required|string|max:255', 'modalidad' => 'nullable|string|max:255', 'nivel' => 'sometimes|string|max:255']);
+        $course = Cursos::consistentes()->where('school_id', $this->institucionActiva()->id)->findOrFail($request->course_id);
         try {
             // Buscar el curso
-            $course = Cursos::find($request->get('course_id'));
 
             // Verificar si el curso existe
             if (!$course) {
@@ -183,13 +169,13 @@ class CoursesController extends Controller
             // Actualizar el curso
             $course->update([
                 'name'       => $request->get('curso'),
-                'modalidad'  => $request->get('modalidad'),
+                'level'      => $request->input('nivel', $request->input('modalidad', $course->level)),
                 'updated_at' => now()
             ]);
 
             Session::flash('success', 'Curso editado con éxito.');
         } catch (\Exception $e) {
-            Session::flash('danger', 'Hubo un problema al editar el curso: ' . $e->getMessage());
+            Session::flash('danger', 'Hubo un problema al editar el curso.');
         }
 
         return redirect()->route('school.courses.index');
@@ -205,13 +191,13 @@ class CoursesController extends Controller
     public function viewDashboard(int $course_id)
     {
         // Buscar el curso con relaciones y filtrar eventos de los próximos 7 días
-        $course = Cursos::with([
+        $course = Cursos::consistentes()->with([
             'materias',
             'students',
             'eventos' => function ($query) {
                 $query->whereBetween('fecha', [now(), now()->addDays(7)]);
             }
-        ])->find($course_id);
+        ])->where('school_id', $this->institucionActiva()->id)->findOrFail($course_id);
 
         // Si no existe el curso, registrar y devolver error
         if (!$course) {
@@ -220,7 +206,6 @@ class CoursesController extends Controller
         }
 
         // Registrar el curso encontrado en logs para depuración
-        Log::debug('Curso encontrado:', ['course' => $course]);
 
         // Retornar la vista con el curso y los eventos filtrados
         return view('school.courses.dashboard', compact('course'));
@@ -236,10 +221,22 @@ class CoursesController extends Controller
      */
     public function viewEventosById(int $course_id)
     {
-        $eventos = Eventos::with('TypeEvent', 'curso', 'materia')->where('curso_id', $course_id)->get();
-        $curso = Cursos::find($course_id);
-        Log::debug($eventos);
+        $curso = Cursos::consistentes()->where('school_id', $this->institucionActiva()->id)->findOrFail($course_id);
+        $eventos = Eventos::consistentes()->with('TypeEvent', 'curso', 'materia')->where('school_id', $curso->school_id)->where('curso_id', $course_id)->get();
 
         return view('school.eventos.listado')->with('events', $eventos)->with('curso', $curso);
+    }
+
+    public function viewMaterias(int $id)
+    {
+        $course = Cursos::consistentes()->where('school_id', $this->institucionActiva()->id)->findOrFail($id);
+        $materias = $course->materias;
+        return request()->expectsJson() ? response()->json($materias) : view('materias.index', ['cursoId' => $course->id]);
+    }
+
+    public function viewStudents(int $id)
+    {
+        $course = Cursos::consistentes()->where('school_id', $this->institucionActiva()->id)->findOrFail($id);
+        return request()->expectsJson() ? response()->json($course->students) : view('school.alumnos.index', ['cursoId' => $course->id]);
     }
 }

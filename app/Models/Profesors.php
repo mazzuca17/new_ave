@@ -57,13 +57,21 @@ class Profesors extends Model
     // Relación con los horarios asignados
     public function horarios()
     {
-        return $this->hasMany(MateriasHorarios::class, 'teacher_id');
+        return $this->hasManyThrough(MateriasHorarios::class, MateriasProf::class,
+            'teacher_id', 'subject_course_id', 'id', 'subject_courses_id')
+            ->whereNull('subject_teacher.finalizada_at')
+            ->whereExists(function ($consulta) {
+                $consulta->selectRaw('1')->from('materias')->join('profesors', 'profesors.school_id', '=', 'materias.school_id')
+                    ->whereColumn('profesors.id', 'subject_teacher.teacher_id')
+                    ->whereColumn('materias.id', 'subject_schedules.subject_course_id');
+            });
     }
 
     // Relación con ciclos lectivos donde participó
     public function ciclosLectivos()
     {
-        return $this->belongsToMany(AcademicYears::class, 'subject_teacher', 'teacher_id', 'id')
-            ->distinct();
+        return (new \App\Models\Relaciones\CiclosDocente(AcademicYears::query(), $this,
+            'subject_teacher', 'teacher_id', 'subject_courses_id', 'id', 'id'))
+            ->wherePivotNull('finalizada_at')->distinct();
     }
 }

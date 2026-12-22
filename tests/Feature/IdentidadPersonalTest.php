@@ -126,25 +126,6 @@ class IdentidadPersonalTest extends InstitutionTestCase
         $this->assertNull($persona->fresh()->pais_documento);
     }
 
-    public function test_migracion_preserva_legacy_sin_inferir_pais_tipo_ni_modificar_ids(): void
-    {
-        $this->markTestSkipped('Transformación histórica: requiere esquema anterior a 000007; no ejecutar up() sobre ave migrada. Se conserva el escenario para un entorno histórico autorizado.');
-        $persona = $this->persona(['numero_documento' => null, 'tipo_documento' => null, 'pais_documento' => null, 'fecha_nacimiento' => null, 'direccion' => null]);
-        $perfil = $this->perfil($persona);
-        DB::table('students')->where('id', $perfil->id)->update(['dni' => ' AB-0001 ', 'fecha_nacimiento' => '2000-01-01', 'direccion' => 'Direccion legacy']);
-        $antes = DB::table('students')->where('id', $perfil->id)->first();
-        $migracion = require database_path('migrations/2026_12_16_000007_centralize_personal_identity.php');
-        $migracion->up();
-        $persona = $persona->fresh();
-        $this->assertSame('AB-0001', $persona->numero_documento);
-        $this->assertNull($persona->tipo_documento);
-        $this->assertNull($persona->pais_documento);
-        $this->assertSame('2000-01-01', $persona->fecha_nacimiento);
-        $this->assertSame('Direccion legacy', $persona->direccion);
-        $this->assertEquals($antes, DB::table('students')->where('id', $perfil->id)->first());
-        $this->assertSame($perfil->school_user_id, $perfil->fresh()->school_user_id);
-    }
-
     public function test_relevamiento_historico_detecta_datos_contradictorios_sin_sobrescribir_ni_fusionar(): void
     {
         $persona = $this->persona();

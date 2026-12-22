@@ -11,14 +11,16 @@ class InstitutionContextController extends Controller
     {
         $contextos = $service->contextosValidos(request()->user());
 
-        if ($contextos->count() === 1) {
+        if ($contextos->count() === 1 && $contextos->first()['role']->name !== 'Padre') {
             $service->establecer($contextos->first());
 
             return redirect()->intended(route('home'));
         }
 
         if ($contextos->isEmpty()) {
-            abort(403, 'No hay contextos institucionales vigentes.');
+            abort_if($service->esSuperadmin(request()->user()), 403, 'No hay contextos institucionales vigentes.');
+            $service->limpiar();
+            return redirect()->route('responsabilidades.index')->with('info', 'No hay contextos institucionales vigentes. Revisá tus responsabilidades para continuar.');
         }
 
         session([InstitutionContextService::SESSION_TOKEN => bin2hex(random_bytes(32))]);

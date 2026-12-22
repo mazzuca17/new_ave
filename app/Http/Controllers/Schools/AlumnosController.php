@@ -36,9 +36,19 @@ class AlumnosController extends Controller
 
     public function getData()
     {
+        $curso = request('curso_id');
+        if ($curso !== null) {
+            request()->validate(['curso_id' => 'required|integer']);
+            Cursos::consistentes()->where('school_id', $this->institucionActiva()->id)->findOrFail($curso);
+        }
         $students = $this->alumnosDeInstitucion();
+        if ($curso !== null) {
+            $students->whereHas('inscripciones.academicYearCourse', function ($pareja) use ($curso) { $pareja->where('academic_year_courses.course_id', $curso); });
+        }
 
-        return DataTables::of($students)
+        config(['datatables.error' => 'No se pudo cargar el listado de alumnos.']);
+
+        return DataTables::of($students->select('students.*'))
             ->addColumn('name', function ($student) {
                 return $student->user->name;
             })
@@ -239,6 +249,6 @@ class AlumnosController extends Controller
         $schoolId = request()->attributes->get('institution_context')['school_id'] ?? null;
         abort_unless($schoolId, 403);
         return Students::with(['user', 'inscripciones.academicYearCourse.Cursos', 'inscripciones.academicYearCourse.AcademicYear'])
-            ->where('school_id', $schoolId);
+            ->where('students.school_id', $schoolId);
     }
 }

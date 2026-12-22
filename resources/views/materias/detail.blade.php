@@ -21,8 +21,10 @@
                             <div class="card-header d-flex align-items-center justify-content-between">
                                 <h3 class="card-title fw-bold">Calendario de eventos</h3>
                                 <div>
+                                    @if (app(\App\Services\InstitutionContextService::class)->rolActivo(Auth::user()) === 'Colegio')
                                     <a href="{{ route('school.events.create') }}" class="btn btn-light">Agregar evento</a>
                                     <a href="{{ route('school.events.view') }}" class="btn btn-light">Ver todos</a>
+                                    @endif
                                 </div>
                             </div>
                             <div class="card-body">
@@ -63,14 +65,6 @@
                         <div class="card shadow-sm rounded-4">
                             <div class="card-header d-flex align-items-center justify-content-between">
                                 <h5 class="card-title">Datos de la materia</h5>
-                                <div class="dropdown">
-                                    <button class="btn btn-primary btn-sm dropdown-toggle" data-bs-toggle="dropdown">
-                                        Agregar notas
-                                    </button>
-                                    <ul class="dropdown-menu">
-                                        {{-- Opciones dinámicas --}}
-                                    </ul>
-                                </div>
                             </div>
                             <div class="card-body px-4 py-3">
                                 <div class="row">
@@ -140,8 +134,7 @@
                             <div class="tab-pane fade show active" id="apuntes" role="tabpanel">
                                 <div class="card">
                                     <div class="card-header d-flex justify-content-between align-items-center">
-                                        <h4 class="card-title">Agregar apunte</h4>
-                                        <a href="" class="btn btn-primary">Agregar Apunte</a>
+                                        <h4 class="card-title">Apuntes</h4>
                                     </div>
                                     <div class="card-body">
                                         <table class="table table-hover">
@@ -166,8 +159,7 @@
                             <div class="tab-pane fade" id="actividades" role="tabpanel">
                                 <div class="card">
                                     <div class="card-header d-flex justify-content-between align-items-center">
-                                        <h4 class="card-title">Agregar actividad / TP</h4>
-                                        <a href="" class="btn btn-primary">Agregar</a>
+                                        <h4 class="card-title">Actividades / TP</h4>
                                     </div>
                                     <div class="card-body">
                                         <table class="table table-hover">
@@ -195,15 +187,18 @@
                 <div class="card">
                     <div class="card-header d-flex justify-content-between align-items-center">
                         <h4 class="card-title">Foros de {{ $materia->nombre ?? '' }}</h4>
-                        <button class="btn btn-primary dropdown-toggle" data-toggle="dropdown">
-                            Opciones foros
-                        </button>
-                        <div class="dropdown-menu">
-                            {{-- Opciones de foros --}}
-                        </div>
+                        @if (app(\App\Services\InstitutionContextService::class)->rolActivo(Auth::user()) === 'Docente')
+                            <a href="{{ route('forums.create', ['materia_id' => $materia->id]) }}" class="btn btn-primary">Crear foro</a>
+                        @endif
                     </div>
                     <div class="card-body">
-                        {{-- Contenido dinámico --}}
+                        @forelse ($materia->forums as $forum)
+                            <a class="list-group-item list-group-item-action" href="{{ route('forums.show', $forum->id) }}">
+                                {{ $forum->title }} <span class="badge badge-info">{{ $forum->messages_count }} mensajes</span>
+                            </a>
+                        @empty
+                            <p class="text-muted mb-0">No hay foros para esta materia.</p>
+                        @endforelse
                     </div>
                 </div>
             </div>

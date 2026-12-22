@@ -22,7 +22,14 @@ class Materias extends Model
 
     public function school()
     {
-        return $this->hasOne(Schools::class, 'id');
+        return $this->belongsTo(Schools::class, 'school_id');
+    }
+
+    public function scopeConsistentes($consulta)
+    {
+        return $consulta->whereHas('cursos', function ($curso) {
+            $curso->consistentes()->whereColumn('cursos.school_id', 'materias.school_id');
+        });
     }
 
     public function cursos()
@@ -32,7 +39,13 @@ class Materias extends Model
 
     public function materiasprofesores()
     {
-        return $this->hasMany(MateriasProf::class, 'subject_courses_id')->whereNull('finalizada_at');
+        return $this->hasMany(MateriasProf::class, 'subject_courses_id')->whereNull('finalizada_at')
+            ->whereExists(function ($consulta) {
+                $consulta->selectRaw('1')->from('materias as asignada')
+                    ->join('profesors as docente', 'docente.school_id', '=', 'asignada.school_id')
+                    ->whereColumn('asignada.id', 'subject_teacher.subject_courses_id')
+                    ->whereColumn('docente.id', 'subject_teacher.teacher_id');
+            });
     }
 
 

@@ -58,14 +58,14 @@
                             title: '{{ $item->title }} - {{ $item->materia ? $item->materia->nombre : 'General' }}',
                             start: '{{ $item->fecha }}',
                             description: '{{ $item->description }}',
-                            typeEvent: '{{ $item->TypeEvent->name }}',
+                            typeEvent: @json(optional($item->TypeEvent)->name),
                             curso: '{{ $item->curso ? $item->curso->name : '' }}',
                             cursoID: '{{ $item->curso ? $item->curso->id : '' }}',
                             materia_id: '{{ $item->materia ? $item->materia->id : '' }}',
 
                             url: '{{ route('school.events.edit', ['event_id' => $item->id]) }}',
-                            backgroundColor: '{{ $item->TypeEvent->code_color }}',
-                            borderColor: '{{ $item->TypeEvent->code_color }}',
+                            backgroundColor: @json(optional($item->TypeEvent)->code_color),
+                            borderColor: @json(optional($item->TypeEvent)->code_color),
                         },
                     @endforeach
                 ],

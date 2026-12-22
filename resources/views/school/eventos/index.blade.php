@@ -1,5 +1,8 @@
-<div class="table-responsive">
-    <table class="table">
+<div class="table-responsive ave-eventos-recientes">
+    <style>
+        .ave-eventos-recientes .table th, .ave-eventos-recientes .table td { color: #fff !important; }
+    </style>
+    <table class="table text-white" style="color: #fff;">
         <thead>
             <tr>
                 <th><b>Nombre<b></th>

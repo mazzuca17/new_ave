@@ -8,6 +8,7 @@
                 <div class="d-flex align-items-left align-items-md-center flex-column flex-md-row">
                     <div>
                         <h2 class="text-white op-7 mb-2">¡Hola {{ Auth::user()->name }}! </h2>
+                        <div class="text-white">@include('layouts.contexto_activo')</div>
                     </div>
                 </div>
             </div>
@@ -19,7 +20,7 @@
             <!-- Sección de Eventos Recientes -->
             <div class="row">
                 <div class="col-md-12">
-                    <div class="card bg-primary-gradient">
+                    <div class="card bg-primary-gradient text-white">
                         <div class="card-header">
                             <h3 class="card-title text-white"><b>Últimos 10 Eventos</b></h3>
                         </div>

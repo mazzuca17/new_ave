@@ -18,6 +18,7 @@ class AnnouncementNotification extends Notification implements ShouldQueue
     public function __construct(Emails $announcement)
     {
         $this->announcement = $announcement;
+        $this->afterCommit();
     }
 
     // 📌 Métodos de entrega: base de datos y correo
@@ -32,7 +33,7 @@ class AnnouncementNotification extends Notification implements ShouldQueue
         return (new MailMessage)
             ->subject('📢 Nuevo anuncio: ' . $this->announcement->subject)
             ->greeting('Hola ' . $notifiable->name . ' 👋')
-            ->line($this->announcement->content)
+            ->line($this->announcement->body)
             ->action('Ver anuncio', url('/mensajes/' . $this->announcement->id))
             ->line('Gracias por tu atención.');
     }
@@ -41,10 +42,11 @@ class AnnouncementNotification extends Notification implements ShouldQueue
     public function toDatabase($notifiable)
     {
         return [
+            'school_id'       => $this->announcement->school_id,
             'announcement_id' => $this->announcement->id,
             'subject'         => $this->announcement->subject,
-            'content'         => $this->announcement->content,
-            'sender'          => $this->announcement->sender_user_id
+            'content'         => $this->announcement->body,
+            'sender'          => $this->announcement->sender_id
         ];
     }
 }

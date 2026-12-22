@@ -5,260 +5,144 @@ namespace App\Http\Controllers;
 use App\Models\Emails;
 use App\Models\EmailsAttachments;
 use App\Models\EmailsRecipient;
-use App\Models\Messages;
-use App\Models\User;
 use App\Notifications\AnnouncementNotification;
+use App\Services\AccesoInstitucionalService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Request as FacadesRequest;
-use Illuminate\Support\Str;
-
+use Illuminate\Validation\ValidationException;
 
 class EmailController extends Controller
 {
+    private function recibidos()
+    {
+        $institucion = $this->institucionActiva()->id;
+        return EmailsRecipient::where('recipient_id', auth()->id())->whereNull('deleted_at')
+            ->whereHas('email', function ($consulta) use ($institucion) { $consulta->where('school_id', $institucion); });
+    }
+
+    private function enviados()
+    {
+        return Emails::where('school_id', $this->institucionActiva()->id)->where('sender_id', auth()->id());
+    }
+
+    private function noLeidos()
+    {
+        return $this->recibidos()->where('is_read', false)->count();
+    }
+
     public function index(Request $request)
     {
-        $user = Auth::user();
-        $search = $request->get('q');
-
-        $messages = EmailsRecipient::with('email.sender', 'email.attachments')
-            ->where('recipient_id', $user->id)
-            ->whereNull('deleted_at')
-            ->when($search, function ($query, $search) {
-                $query->where(function ($q) use ($search) {
-                    $q->whereHas('email', function ($q2) use ($search) {
-                        $q2->where('subject', 'like', "%$search%");
-                    })->orWhereHas('email.sender', function ($q2) use ($search) {
-                        $q2->where('name', 'like', "%$search%");
+        $messages = $this->recibidos()->with('email.sender', 'email.attachments')
+            ->when($request->filled('q'), function ($consulta) use ($request) {
+                $consulta->whereHas('email', function ($correo) use ($request) {
+                    $correo->where(function ($busqueda) use ($request) {
+                        $busqueda->where('subject', 'like', '%'.$request->q.'%')
+                            ->orWhereHas('sender', function ($autor) use ($request) { $autor->where('name', 'like', '%'.$request->q.'%'); });
                     });
                 });
-            })
-            ->orderByDesc('created_at')
-            ->paginate(10);
-
-
-        Log::debug($messages);
-
-        $count_no_read = EmailsRecipient::where('is_read', false)->where('recipient_id', Auth::user()->id)->count();
-
+            })->latest()->paginate(10);
+        $count_no_read = $this->noLeidos();
         return view('messages.index', compact('messages', 'count_no_read'));
     }
 
     public function create()
     {
-        $users = User::with('roles')
-            ->where('school_id',  Auth::user()->school->id)
-            ->where('id', '!=', Auth::user()->id)
-            ->get()
-            ->sortBy([
-                fn($a, $b) => strcmp($a->roles->first()->name, $b->roles->first()->name),
-                fn($a, $b) => strcmp($a->last_name, $b->last_name),
-            ]);
-
-
-        $count_no_read = EmailsRecipient::where('is_read', false)->where('recipient_id', Auth::user()->id)->count();
+        $users = app(AccesoInstitucionalService::class)->destinatarios()->sortBy('last_name');
+        $count_no_read = $this->noLeidos();
         return view('messages.create', compact('users', 'count_no_read'));
-    }
-
-    public function send(Request $request)
-    {
-        $validated = $request->validate([
-            'subject'       => 'required|string|max:1000',
-            'message'       => 'required',
-            'attachments.*' => 'file|max:2048|mimes:jpg,jpeg,png,pdf,doc,docx'
-        ]);
-
-        DB::beginTransaction();
-
-        try {
-            $recipients = $this->getRecipients($request->input('to'));
-
-            $message = $this->saveSenderEmailData($request);
-
-            if ($request->hasFile('attachments')) {
-                $this->saveAttachments($request->file('attachments'), $message->id);
-            }
-
-            foreach ($recipients as $recipient) {
-                EmailsRecipient::create([
-                    'email_id'     => $message->id,
-                    'recipient_id' => $recipient->id,
-                    'is_read'      => false,
-                    'created_at'   => now(),
-                    'updated_at'   => now()
-                ]);
-            }
-
-            // Envío de notificaciones
-            if ($recipients->count() > 1) {
-                Notification::send($recipients, new AnnouncementNotification($message));
-            } elseif ($recipients->count() === 1) {
-                $recipients->first()->notify(new AnnouncementNotification($message));
-            }
-
-            DB::commit();
-
-            return response()->json(['success' => true]);
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            Log::error("Error al enviar mensaje: {$e->getMessage()}");
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Error interno del servidor',
-                'error'   => $e->getMessage()
-            ], 500);
-        }
     }
 
     private function getRecipients($to)
     {
-        if (Str::startsWith($to, 'role:')) {
-            $role = Str::after($to, 'role:');
-            return User::whereHas('roles', fn($q) => $q->where('name', $role))->get();
+        $usuarios = app(AccesoInstitucionalService::class)->destinatarios();
+        if ($to === '0') { return $usuarios; }
+        if (is_string($to) && strpos($to, 'role:') === 0) {
+            $rol = substr($to, 5);
+            if ($rol === 'Profesor') { $rol = 'Docente'; }
+            if (!in_array($rol, ['Colegio', 'Docente', 'Alumno', 'Padre'], true)) {
+                throw ValidationException::withMessages(['to' => 'El perfil destinatario no es válido.']);
+            }
+            return $usuarios->filter(function ($usuario) use ($rol) { return $usuario->roles->contains('name', $rol); });
         }
-
-        if ($to == '0') {
-            return User::where('id', '!=', Auth::id())->get();
-        }
-
-
-        return User::where('id', $to)->get();
+        $usuario = $usuarios->firstWhere('id', (int) $to);
+        if (!$usuario) { throw ValidationException::withMessages(['to' => 'El destinatario no está autorizado en la institución activa.']); }
+        return collect([$usuario]);
     }
 
-    private function saveSenderEmailData(Request $request)
+    private function adjuntar(Request $request, Emails $mensaje, $archivos): void
     {
-        return Emails::create([
-            'school_id'       => Auth::user()->school->id,
-            'sender_id'       => Auth::id(),
-            'subject'         => $request->input('subject'),
-            'body'            => $request->input('message'),
-            'has_attachments' => $request->hasFile('attachments'),
-            'created_at'      => now(),
-            'updated_at'      => now(),
-        ]);
+        foreach ($request->file('attachments', []) as $archivo) {
+            EmailsAttachments::create(['email_id' => $mensaje->id,
+                'file_path' => $archivos->guardar($archivo, 'mensajes'),
+                'file_name' => $archivo->getClientOriginalName(), 'mime_type' => $archivo->getMimeType()]);
+        }
     }
 
-    private function saveAttachments(array $files, int $emailId)
+    public function send(Request $request)
     {
-        foreach ($files as $file) {
-            $path = $file->store('attachments', 'public');
-
-            EmailsAttachments::create([
-                'email_id'     => $emailId,
-                'file_path'    => $path,
-                'file_name'    => '', // Puedes capturar el nombre original si deseas
-                'mime_type'    => $file->getClientMimeType(),
-            ]);
-        }
+        $datos = $request->validate(['to' => ['required', 'string', 'regex:/^(0|[1-9][0-9]*|role:(Colegio|Docente|Profesor|Alumno|Padre))$/'],
+            'subject' => 'required|string|max:1000', 'message' => 'required|string',
+            'attachments' => 'sometimes|array', 'attachments.*' => 'file|max:2048|mimes:jpg,jpeg,png,pdf,doc,docx']);
+        app(\App\Services\AdjuntosInstitucionalesService::class)->transaccion(function ($archivos) use ($request, $datos) {
+            $destinatarios = $this->getRecipients($datos['to']);
+            if ($destinatarios->isEmpty()) { throw ValidationException::withMessages(['to' => 'No hay destinatarios autorizados.']); }
+            $mensaje = Emails::create(['school_id' => $this->institucionActiva()->id, 'sender_id' => auth()->id(),
+                'subject' => $datos['subject'], 'body' => $datos['message'], 'has_attachments' => $request->hasFile('attachments')]);
+            $this->adjuntar($request, $mensaje, $archivos);
+            foreach ($destinatarios as $usuario) {
+                EmailsRecipient::create(['email_id' => $mensaje->id, 'recipient_id' => $usuario->id, 'is_read' => false]);
+            }
+            Notification::send($destinatarios, new AnnouncementNotification($mensaje));
+        });
+        return response()->json(['success' => true]);
     }
 
     public function show(int $message_id)
     {
-        $data_message = EmailsRecipient::with('email.sender', 'email.attachments')
-            ->where('recipient_id', Auth::id())
-            ->where('email_id', $message_id)
-            ->firstOrFail();
-
-        // actualizar data para marcar como leído
-        if (!$data_message->is_read) {
-            $data_message->is_read = true;
-            $data_message->read_at = Carbon::now();
-            $data_message->save();
-        }
-
-        $count_no_read = EmailsRecipient::where('is_read', false)->where('recipient_id', Auth::user()->id)->count();
+        $data_message = $this->recibidos()->with('email.sender', 'email.attachments')->where('email_id', $message_id)->firstOrFail();
+        if (!$data_message->is_read) { $data_message->update(['is_read' => true, 'read_at' => now()]); }
+        $count_no_read = $this->noLeidos();
         return view('messages.detail_message', compact('data_message', 'count_no_read'));
     }
 
     public function show_sent(int $message_id)
     {
-        $data_message = Emails::with('attachments')
-            ->where('sender_id', Auth::id())
-            ->where('id', $message_id)
-            ->firstOrFail();
-        Log::debug($data_message);
-
-        $count_no_read = EmailsRecipient::where('is_read', false)->where('recipient_id', Auth::user()->id)->count();
+        $data_message = $this->enviados()->with('attachments')->findOrFail($message_id);
+        $count_no_read = $this->noLeidos();
         return view('messages.detail_message_send', compact('data_message', 'count_no_read'));
     }
 
     public function reply(Request $request, $id)
     {
-        Log::debug($request->all());
-        $request->validate([
-            'body'          => 'required|string',
-            'attachments.*' => 'file|max:2048', // Opcional
-        ]);
-
-        try {
-            $original = Emails::findOrFail($id);
-            $user = Auth::user();
-
-            // Crear la respuesta
-            $reply = Emails::create([
-                'school_id' => Auth::user()->school->id,
-                'sender_id' => $user->id,
-                'subject'   => 'Re: ' . $original->subject,
-                'body'      => $request->body,
-            ]);
-
-            // Relación con destinatarios
-            EmailsRecipient::create([
-                'email_id' => $reply->id,
-                'recipient_id' => $original->sender_id,
-            ]);
-
-
-            // Adjuntos (opcional)
-            if ($request->hasFile('attachments')) {
-                foreach ($request->file('attachments') as $file) {
-                    $path = $file->store('attachments', 'public');
-                    EmailsAttachments::create([
-                        'email_id' => $reply->id,
-                        'file_path' => $path,
-                    ]);
-                }
+        $datos = $request->validate(['body' => 'required|string', 'attachments' => 'sometimes|array',
+            'attachments.*' => 'file|max:2048|mimes:jpg,jpeg,png,pdf,doc,docx']);
+        app(\App\Services\AdjuntosInstitucionalesService::class)->transaccion(function ($archivos) use ($id, $request, $datos) {
+            $original = $this->recibidos()->where('email_id', $id)->firstOrFail()->email;
+            $destinatarios = $this->getRecipients((string) $original->sender_id);
+            $mensaje = Emails::create(['school_id' => $this->institucionActiva()->id, 'sender_id' => auth()->id(),
+                'subject' => 'Re: '.$original->subject, 'body' => $datos['body'], 'has_attachments' => $request->hasFile('attachments')]);
+            $this->adjuntar($request, $mensaje, $archivos);
+            foreach ($destinatarios as $usuario) {
+                EmailsRecipient::create(['email_id' => $mensaje->id, 'recipient_id' => $usuario->id, 'is_read' => false]);
             }
-
-            return redirect()->route('mensajes.show', $id)->with('status', 'Respuesta enviada.');
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            Log::debug($e);
-            Log::error("Error al enviar mensaje: {$e->getMessage()}");
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Error interno del servidor',
-                'error'   => $e->getMessage()
-            ], 500);
-        }
+            Notification::send($destinatarios, new AnnouncementNotification($mensaje));
+        });
+        return redirect()->route('mensajes.show', $id)->with('status', 'Respuesta enviada.');
     }
 
     public function sent(Request $request)
     {
-        $user = Auth::user();
-        $search = $request->get('q');
-
-        $messages = Emails::with('recipients.recipient', 'attachments')
-            ->where('sender_id', $user->id)
-            ->when($search, function ($query, $search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('subject', 'like', "%$search%");
-                });
-            })
-            ->where('id', '!=', 24)
-            ->orderByDesc('created_at')
-            ->paginate(10);
-
-        Log::debug($messages);
-
-        $count_no_read = EmailsRecipient::where('is_read', false)->where('recipient_id', Auth::user()->id)->count();
-
+        $messages = $this->enviados()->with('recipients.recipient', 'attachments')
+            ->when($request->filled('q'), function ($consulta) use ($request) { $consulta->where('subject', 'like', '%'.$request->q.'%'); })
+            ->latest()->paginate(10);
+        $count_no_read = $this->noLeidos();
         return view('messages.sent', compact('messages', 'count_no_read'));
+    }
+
+    public function destroy(int $id)
+    {
+        $this->recibidos()->where('email_id', $id)->firstOrFail()->update(['deleted_at' => now()]);
+        return response()->json(['success' => true]);
     }
 }

@@ -6,245 +6,119 @@ use App\Http\Controllers\Controller;
 use App\Models\Cursos;
 use App\Models\Eventos;
 use App\Models\Materias;
-use App\Models\TypeEvent as ModelsTypeEvent;
+use App\Models\TypeEvent;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Validation\ValidationException;
 
 class EventsController extends Controller
 {
-    private const ROLE_SCHOOL_ADMIN = 2;
-    private const ERROR_MESSAGE_VALIDATOR = 'Error al intentar registrar el evento. Por favor, intente más tarde.';
-    private const MESSAGE_EVENT_SUCCESS = 'Evento registrado satisfactoriamente.';
-    private const MESSAGE_UPDATED_EVENT_SUCCESS = 'Evento actualizado satisfactoriamente.';
+    private function eventos()
+    {
+        return Eventos::consistentes()->where('school_id', $this->institucionActiva()->id);
+    }
 
-    /**
-     * Mostrar formulario de creación de evento.
-     */
     public function create()
     {
+        $this->institucionActiva();
         return view('school.eventos.create');
     }
 
-    /**
-     * Guardar un nuevo evento.
-     */
-    public function store(Request $request)
+    private function datos(Request $request, bool $ajax = false): array
     {
-        // Validar datos
-        $validatedData = $this->validateData($request);
-
-        // Obtener la escuela asociada al usuario
-        $school = Auth::user()->school;
-
-        // Validar si el tipo de evento requiere curso y materia
-        if (in_array($request->get('tipo_evento'), ['evaluacion', 'entrega_tp'])) {
-            if (!$request->get('curso_id') || !$request->get('materia_id')) {
-                return back()->withErrors(['message' => 'Debe seleccionar un curso y una materia para este tipo de evento.']);
+        $datos = $request->validate([
+            'title' => 'required|string|max:255',
+            'description' => $ajax ? 'nullable|string' : 'required|string',
+            $ajax ? 'date' : 'fecha' => 'required|date',
+            $ajax ? 'id_curso' : 'curso_id' => 'nullable|integer',
+            $ajax ? 'id_materia' : 'materia_id' => 'nullable|integer',
+            $ajax ? 'type' : 'tipo_evento' => 'nullable|string|max:100',
+        ]);
+        $institucion = $this->institucionActiva()->id;
+        $campoCurso = $ajax ? 'id_curso' : 'curso_id';
+        $campoMateria = $ajax ? 'id_materia' : 'materia_id';
+        $tipo = $request->input($ajax ? 'type' : 'tipo_evento');
+        $curso = null;
+        if ($request->filled($campoCurso)) {
+            $curso = Cursos::consistentes()->where('school_id', $institucion)->find($request->input($campoCurso));
+            if (!$curso) { throw ValidationException::withMessages([$campoCurso => 'El curso no pertenece a la institución activa.']); }
+        }
+        if ($request->filled($campoMateria)) {
+            $materia = Materias::consistentes()->where('school_id', $institucion)->find($request->input($campoMateria));
+            if (!$materia || !$curso || (int) $materia->curso_id !== $curso->id) {
+                throw ValidationException::withMessages([$campoMateria => 'La materia debe pertenecer al curso y a la institución activa.']);
             }
         }
-        $type_event = ModelsTypeEvent::where('name', $request->get('tipo_evento'))->first();
-        // Crear evento
-        Eventos::create([
-            'school_id'   => $school->id,
-            'user_id'     => Auth::id(),
-            'title'       => $validatedData['title'],
-            'description' => $validatedData['description'],
-            'fecha'       => $validatedData['fecha'],
-            'type_event'  => $type_event->id,
-            'curso_id'    => $request->get('curso_id') ?? null,
-            'materia_id'  => $validatedData['materia_id'] ?? null,
-        ]);
-
-        return redirect()->route('school.events.view')->with('status', self::MESSAGE_EVENT_SUCCESS);
+        if (in_array($tipo, ['evaluacion', 'entrega_tp'], true) && (!$curso || !$request->filled($campoMateria))) {
+            throw ValidationException::withMessages([$campoMateria => 'Debe seleccionar un curso y una materia para este tipo de evento.']);
+        }
+        $resultado = ['title' => $datos['title'], 'description' => $datos['description'] ?? '',
+            'fecha' => $datos[$ajax ? 'date' : 'fecha']];
+        if ($request->has($campoCurso)) { $resultado['curso_id'] = $request->input($campoCurso); }
+        if ($request->has($campoMateria)) { $resultado['materia_id'] = $request->input($campoMateria); }
+        if ($tipo !== null) {
+            $tipoEvento = TypeEvent::where('name', $tipo)->first();
+            if (!$tipoEvento) { throw ValidationException::withMessages(['tipo_evento' => 'El tipo de evento no es válido.']); }
+            $resultado['type_event'] = $tipoEvento->id;
+        }
+        return $resultado;
     }
 
-
-    /**
-     * Validar datos del evento.
-     */
-    private function validateData(Request $request): array
+    public function store(Request $request)
     {
-        return $request->validate([
-            'title'       => 'required|max:255',
-            'description' => 'required',
-            'fecha'       => 'required|date',
-        ], [
-            'title.required'       => 'El título es obligatorio.',
-            'title.max'            => 'El título no puede superar los 255 caracteres.',
-            'description.required' => 'La descripción es obligatoria.',
-            'fecha.required'       => 'La fecha es obligatoria.',
-            'fecha.date'           => 'La fecha debe ser válida.',
-        ]);
+        $datos = $this->datos($request);
+        if (!isset($datos['type_event'])) { throw ValidationException::withMessages(['tipo_evento' => 'El tipo de evento es obligatorio.']); }
+        Eventos::create($datos + ['school_id' => $this->institucionActiva()->id, 'user_id' => auth()->id()]);
+        return redirect()->route('school.events.view')->with('status', 'Evento registrado satisfactoriamente.');
     }
 
-    /**
-     * Mostrar formulario de edición de evento.
-     */
     public function edit(int $event_id)
     {
-        $school = Auth::user()->school;
-        $event = Eventos::where('school_id', $school->id)
-            ->where('id', $event_id)
-            ->firstOrFail();
-
+        $event = $this->eventos()->findOrFail($event_id);
         return view('school.eventos.edit', compact('event'));
     }
 
-    /**
-     * Actualizar un evento existente.
-     */
     public function update(Request $request)
     {
-        $validatedData = $this->validateData($request);
-
-        $event = Eventos::where('id', $request->event_id)->firstOrFail();
-        $event->update($validatedData);
-
-        return redirect()->route('school.events.edit', ['event_id' => $request->event_id])
-            ->with('status', self::MESSAGE_UPDATED_EVENT_SUCCESS);
+        $request->validate(['event_id' => 'required|integer']);
+        $evento = $this->eventos()->findOrFail($request->event_id);
+        $evento->update($this->datos($request));
+        return redirect()->route('school.events.edit', ['event_id' => $evento->id])->with('status', 'Evento actualizado satisfactoriamente.');
     }
 
-    /**
-     * Listar todos los eventos del establecimiento.
-     */
     public function viewAll()
     {
-        $curso    = null;
-        $school   = Auth::user()->school;
-        $events   = Eventos::with(['materia', 'schools', 'author', 'curso', 'TypeEvent'])
-            ->where('school_id', $school->id)
-            ->get();
-        Log::debug($events);
+        $curso = null;
+        $events = $this->eventos()->with(['materia', 'schools', 'author', 'curso', 'TypeEvent'])->get();
         return view('school.eventos.listado', compact('events', 'curso'));
     }
 
-    /**
-     * Obtener todos los cursos disponibles
-     */
     public function getCursos()
     {
-        $school = Auth::user()->school;
-        $cursos = Cursos::where('school_id', $school->id)->get(['id', 'name']);
-
-        return response()->json($cursos);
+        return response()->json(Cursos::consistentes()->where('school_id', $this->institucionActiva()->id)->get(['id', 'name']));
     }
 
-
-    /**
-     * Obtener materias según el curso seleccionado
-     */
     public function getMaterias(Request $request)
     {
-        $materias = Materias::where('curso_id', $request->curso_id)->get(['id', 'nombre']);
-        return response()->json($materias);
+        $request->validate(['curso_id' => 'required|integer']);
+        $curso = Cursos::consistentes()->where('school_id', $this->institucionActiva()->id)->findOrFail($request->curso_id);
+        return response()->json(Materias::consistentes()->where('school_id', $curso->school_id)->where('curso_id', $curso->id)->get(['id', 'nombre']));
     }
 
     public function getEventByID(int $id_event)
     {
-        $event = Eventos::with('materia', 'curso', 'TypeEvent')->find($id_event);
-        Log::debug($event);
-        return response()->json($event);
+        return response()->json($this->eventos()->with('materia', 'curso', 'TypeEvent')->findOrFail($id_event));
     }
 
-
-    /**
-     * updateEventByID
-     *
-     * @param Request $request
-     * @param integer $event_id
-     * @return JsonResponse
-     * @author Matías
-     */
-    public function updateEventByID(Request $request, int $event_id): JsonResponse
+    public function updateEventByID(Request $request, int $event_id)
     {
-        try {
-            // Validación de los datos
-            $validatedData = $request->validate([
-                'title'       => 'required|string|max:255',
-                'description' => 'nullable|string',
-                'date'        => 'required|date',
-                'id_materia'  => 'required|integer|exists:materias,id',
-                'id_curso'    => 'required|integer|exists:cursos,id',
-            ]);
-
-            // Buscar el evento antes de actualizar
-            $event = Eventos::find($event_id);
-
-            if (!$event) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Evento no encontrado'
-                ], 404);
-            }
-            $type_event = Eventos::getType($request->get('type'));
-            // Actualizar el evento
-            $event->update([
-                'title'       => $validatedData['title'],
-                'description' => $validatedData['description'] ?? null,
-                'fecha'       => $validatedData['date'],
-                'materia_id'  => $validatedData['id_materia'],
-                'curso_id'    => $validatedData['id_curso'],
-                'type_event'     => $type_event->id,
-                'updated_at'  => Carbon::now()
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Evento actualizado correctamente',
-                'data'    => $event
-            ], 200);
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Error de validación',
-                'errors'  => $e->errors()
-            ], 422);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Error interno del servidor',
-                'error'   => $e->getMessage()
-            ], 500);
-        }
+        $evento = $this->eventos()->findOrFail($event_id);
+        $evento->update($this->datos($request, true));
+        return response()->json(['success' => true, 'message' => 'Evento actualizado correctamente', 'data' => $evento]);
     }
 
-    /**
-     * deleteEventByID
-     *
-     * @param Request $request
-     * @param integer $event_id
-     * @return JsonResponse
-     * @author Matías
-     */
-    public function deleteEventByID(Request $request, int $event_id): JsonResponse
+    public function deleteEventByID(Request $request, int $event_id)
     {
-        try {
-            $event = Eventos::find($event_id);
-
-            // Verificar si el evento existe
-            if (!$event) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'El evento no existe'
-                ], 404);
-            }
-
-            $event->delete();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Evento eliminado correctamente'
-            ], 200);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Error interno del servidor',
-                'error'   => $e->getMessage()
-            ], 500);
-        }
+        $this->eventos()->findOrFail($event_id)->delete();
+        return response()->json(['success' => true, 'message' => 'Evento eliminado correctamente']);
     }
 }

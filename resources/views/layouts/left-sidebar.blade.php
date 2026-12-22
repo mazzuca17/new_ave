@@ -6,18 +6,19 @@
             <div class="user">
                 <div class='avatar-sm float-left mr-2'><img src='{{ asset('img/profile.jpg') }}'
                         class='avatar-img rounded-circle'></div>
-                <div class="info">
-                    <a data-toggle="collapse" href="#collapseExample" aria-expanded="true">
+                <div class="info" style="min-width: 0; overflow-wrap: anywhere; white-space: normal;">
+                    <a data-toggle="collapse" href="#collapseExample" aria-expanded="true" style="white-space: normal;">
                         <span>
                             <h4>{{ Auth::user()->name }}</h4>
-                            <span class="user-level">{{ Auth::user()->email }}</span>
+                            <span class="user-level" style="white-space: normal;">{{ Auth::user()->email }}</span>
                         </span>
                     </a>
                     <div class="clearfix"></div>
+                    @include('layouts.contexto_activo')
 
                     <div class="collapse in" id="collapseExample">
                         <ul class="nav">
-                            @if ($contextoNavegacion && (int) Auth::user()->school_id === (int) $contextoNavegacion['school_id'])
+                            @if ($contextoNavegacion)
                             <li>
                                 <a href="misdatos.php">
                                     <span class="link-collapse">Mis datos</span>
@@ -54,11 +55,17 @@
                     @include('layouts.sidebar.sidebar_admin')
                 @endif
 
-                @if ($rolEncabezado === 'Colegio' && $contextoNavegacion && (int) Auth::user()->school_id === (int) $contextoNavegacion['school_id'])
+                @if ($rolEncabezado === 'Colegio' && $contextoNavegacion)
                     @include('layouts.sidebar.sidebar_school')
                 @endif
 
-                @if ($rolEncabezado === 'Docente' && $contextoNavegacion && (int) Auth::user()->school_id === (int) $contextoNavegacion['school_id'])
+                @if (in_array($rolEncabezado, ['Docente', 'Alumno'], true) && $contextoNavegacion)
+                    <li class="nav-item">
+                        <a href="{{ route('forums.index') }}"><i class="fas fa-comments"></i><p>Foros</p></a>
+                    </li>
+                @endif
+
+                @if ($rolEncabezado === 'Docente' && $contextoNavegacion)
                     <li class="nav-item">
                         <a href="{{ route('docente.dashboard') }}">
                             <i class="fas fa-tachometer-alt"></i>

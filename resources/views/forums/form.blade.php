@@ -19,7 +19,7 @@
                                 <option value="">Seleccionar</option>
                                 @foreach ($materias as $materia)
                                     <option value="{{ $materia->id }}"
-                                        {{ old('materia_id', $forum->materia_id) == $materia->id ? 'selected' : '' }}>
+                                        {{ old('materia_id', $forum->materia_id ?? request('materia_id')) == $materia->id ? 'selected' : '' }}>
                                         {{ $materia->nombre }}
                                     </option>
                                 @endforeach

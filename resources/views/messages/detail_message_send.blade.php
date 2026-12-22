@@ -67,7 +67,7 @@
                                                 <strong>{{ basename($attachment->file_path) }}</strong>
                                             </div>
                                             <div class="btn-group">
-                                                <a href="{{ asset('storage/' . $attachment->file_path) }}"
+                                                <a href="{{ route('adjuntos.descargar', ['mensaje', $attachment->id]) }}"
                                                     class="btn btn-sm btn-outline-success" download>
                                                     <i class="fa fa-download"></i> Descargar
                                                 </a>
@@ -95,10 +95,10 @@
                                                         @endphp
 
                                                         @if (in_array($ext, ['jpg', 'jpeg', 'png']))
-                                                            <img src="{{ asset('storage/' . $attachment->file_path) }}"
+                                                            <img src="{{ route('adjuntos.descargar', ['mensaje', $attachment->id]) }}"
                                                                 class="img-fluid rounded shadow">
                                                         @elseif (in_array($ext, ['pdf']))
-                                                            <embed src="{{ asset('storage/' . $attachment->file_path) }}"
+                                                            <embed src="{{ route('adjuntos.descargar', ['mensaje', $attachment->id]) }}"
                                                                 type="application/pdf" width="100%" height="600px" />
                                                         @else
                                                             <div class="alert alert-info">
