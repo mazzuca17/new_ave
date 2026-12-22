@@ -47,7 +47,7 @@
                                         <div class="form-group form-group-default">
                                             <label for="comment">Modalidad</label>
                                             <input id="Name" type="text" class="form-control"
-                                                value="{{ $data->modalidad }}" name="modalidad" required>
+                                                value="{{ $data->level }}" name="modalidad" required>
                                         </div>
                                     </div>
                                 </div>

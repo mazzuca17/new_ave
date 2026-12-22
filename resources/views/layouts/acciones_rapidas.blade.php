@@ -7,7 +7,7 @@
              <div class="row m-0">
                  @if ($rolEncabezado === 'Superadmin')
                      @include('layouts.actions.admin_actions')
-                 @elseif ($rolEncabezado && $contextoNavegacion && (int) Auth::user()->school_id === (int) $contextoNavegacion['school_id'])
+                 @elseif ($rolEncabezado && $contextoNavegacion)
                      <a class="col-6 col-md-4 p-0" href="eventos.php">
                          <div class="quick-actions-item">
                              <i class="flaticon-calendar"></i>

@@ -9,8 +9,9 @@ class NotificationsComposer
 {
     public function compose(View $view)
     {
+        if ($view->name() !== 'layouts.navbar') { return; }
         $user = Auth::user();
-        $notifications = $user ? $user->unreadNotifications : collect();
+        $notifications = $user ? app(\App\Services\NotificacionesInstitucionalesService::class)->visibles($user, true) : collect();
 
         // Compartir las notificaciones con la vista
         $view->with('notifications', $notifications);

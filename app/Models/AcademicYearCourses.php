@@ -35,6 +35,6 @@ class AcademicYearCourses extends Model
     // En AcademicYearCourse.php
     public function materias()
     {
-        return $this->hasMany(Materias::class, 'academic_year_course_id');
+        return $this->belongsToMany(Materias::class, 'subject_academic_courses', 'academic_year_course_id', 'materia_id');
     }
 }

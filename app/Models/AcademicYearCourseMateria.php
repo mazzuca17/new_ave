@@ -19,11 +19,11 @@ class AcademicYearCourseMateria extends Model
 
     public function AcademicCourse()
     {
-        return $this->hasOne(AcademicYearCourses::class);
+        return $this->belongsTo(AcademicYearCourses::class, 'academic_year_course_id');
     }
 
     public function Subject()
     {
-        return $this->hasOne(Materias::class);
+        return $this->belongsTo(Materias::class, 'materia_id');
     }
 }

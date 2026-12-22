@@ -5,6 +5,8 @@
 
     RewriteEngine On
 
+    RewriteRule ^storage/(attachments|forum_attachments)(/|$) - [F,L,NC]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

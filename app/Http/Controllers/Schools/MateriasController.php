@@ -28,8 +28,13 @@ class MateriasController extends Controller
 
     public function getData(Request $request)
     {
-        $data = Materias::with('cursos', 'materiasprofesores.teachers.user', 'horarios')
-            ->where('school_id', Auth::user()->school->id)
+        if ($request->filled('curso_id')) {
+            $request->validate(['curso_id' => 'integer']);
+            Cursos::consistentes()->where('school_id', $this->institucionActiva()->id)->findOrFail($request->curso_id);
+        }
+        $data = Materias::consistentes()->with('cursos', 'materiasprofesores.teachers.user', 'horarios')
+            ->where('school_id', $this->institucionActiva()->id)
+            ->when($request->filled('curso_id'), function ($consulta) use ($request) { $consulta->where('curso_id', $request->curso_id); })
             ->get();
 
 
@@ -41,11 +46,10 @@ class MateriasController extends Controller
                 return $data->nombre;
             })
             ->addColumn('course', function ($data) {
-                Log::debug($data);
                 return $data->cursos->name;
             })
             ->addColumn('orientation_course', function ($data) {
-                return $data->cursos->orientationCourses->name;
+                return optional($data->cursos->orientationCourses)->name;
             })
             ->addColumn('horarios', function ($data) {
                 $items = $data->horarios->map(function ($p) {
@@ -92,12 +96,12 @@ class MateriasController extends Controller
     public function create()
     {
         // Obtener los docentes y cursos
-        $cursos    = Cursos::with('OrientationCourses')
-            ->where('school_id', Auth::user()->school->id)
+        $cursos    = Cursos::consistentes()->with('OrientationCourses')
+            ->where('school_id', $this->institucionActiva()->id)
             ->get();
         Log::debug($cursos);
         $profesors = Profesors::with('user')
-            ->where('school_id', Auth::user()->school->id)
+            ->where('school_id', $this->institucionActiva()->id)
             ->get();
 
         $show_message = false;
@@ -120,9 +124,9 @@ class MateriasController extends Controller
             \App\Models\Schools::whereKey($institucion)->lockForUpdate()->firstOrFail();
             // se valida la data
             $validated = $this->validateData($request);
-            $curso = Cursos::where('school_id', $institucion)->lockForUpdate()->find($validated['curso_id']);
-            if (!$curso || !\Illuminate\Support\Facades\DB::table('orientacion_cursos')
-                ->where('id', $curso->orientation)->where('school_id', $institucion)->exists()) {
+            $curso = Cursos::consistentes()->where('school_id', $institucion)->lockForUpdate()->find($validated['curso_id']);
+            if (!$curso || ($curso->orientation !== null && !\Illuminate\Support\Facades\DB::table('orientacion_cursos')
+                ->where('id', $curso->orientation)->where('school_id', $institucion)->exists())) {
                 throw ValidationException::withMessages(['curso_id' => 'El curso y su orientación deben pertenecer a la institución activa.']);
             }
             $ciclos = AcademicYearCourses::where('course_id', $curso->id)->lockForUpdate()->get();
@@ -138,7 +142,7 @@ class MateriasController extends Controller
             }
 
             // Validar que no exista una materia con el mismo nombre para ese curso
-            $existeNombre = Materias::where('curso_id', $request->curso_id)
+            $existeNombre = Materias::consistentes()->where('curso_id', $request->curso_id)
                 ->where('nombre', $request->name)
                 ->exists();
 
@@ -147,34 +151,26 @@ class MateriasController extends Controller
                 return back();
             }
 
-            // Validar que los horarios no se pisen con materias existentes del mismo curso
-            $horariosIngresados = $request->get('schedules');
-            $materiasCurso = Materias::with('horarios')->where('curso_id', $request->curso_id)->get();
-
-            foreach ($materiasCurso as $materia) {
-                $horariosExistentes = $materia->horarios ?? [];
-
-                foreach ($horariosExistentes as $hExistente) {
-                    foreach ($horariosIngresados as $nuevo) {
-                        if (strtolower($nuevo['day']) === strtolower($hExistente['day_of_week'])) {
-                            $desdeExistente = strtotime($hExistente['from']);
-                            $hastaExistente = strtotime($hExistente['to']);
-                            $desdeNuevo = strtotime($nuevo['from']);
-                            $hastaNuevo = strtotime($nuevo['to']);
-
-                            if (
-                                ($desdeNuevo < $hastaExistente) &&
-                                ($hastaNuevo > $desdeExistente)
-                            ) {
-                                Session::flash('danger',  'Los horarios ingresados se superponen con otra materia en el curso.');
-                                return back();
-                            }
-                        }
+            $horariosIngresados = $validated['schedules'];
+            $materiasOcupadas = Materias::consistentes()->where('school_id', $institucion)
+                ->where(function ($consulta) use ($curso, $validated) {
+                    $consulta->where('curso_id', $curso->id)->orWhereHas('materiasprofesores', function ($asignacion) use ($validated) {
+                        $asignacion->whereIn('teacher_id', $validated['teachers']);
+                    });
+                })->pluck('id');
+            $ocupados = MateriasHorarios::whereIn('subject_course_id', $materiasOcupadas)->get()->toArray();
+            foreach ($horariosIngresados as $nuevo) {
+                $dia = MateriasHorarios::getNumberDayWeek($nuevo['day']);
+                if (!$dia) { throw ValidationException::withMessages(['schedules' => 'El día del horario no es válido.']); }
+                foreach ($ocupados as $ocupado) {
+                    if ((int) $ocupado['day_of_week'] === $dia
+                        && strtotime($nuevo['from']) < strtotime($ocupado['end_time'])
+                        && strtotime($nuevo['to']) > strtotime($ocupado['start_time'])) {
+                        throw ValidationException::withMessages(['schedules' => 'Los horarios se superponen con el curso o con una asignación docente.']);
                     }
                 }
+                $ocupados[] = ['day_of_week' => $dia, 'start_time' => $nuevo['from'], 'end_time' => $nuevo['to']];
             }
-
-
             // se empieza a cargar la data
             $subject = Materias::create([
                 'school_id'    => $institucion,
@@ -198,6 +194,7 @@ class MateriasController extends Controller
             return back()->with('success', 'Materia cargada con éxito');
             });
         } catch (ValidationException $e) {
+            if ($request->expectsJson()) { throw $e; }
             return back()->withErrors($e->validator)->withInput();
         } catch (\Exception $e) {
             Log::debug($e);
@@ -322,13 +319,14 @@ class MateriasController extends Controller
      */
     public function showDetail($id)
     {
-        $materia = Materias::with([
+        $materia = Materias::consistentes()->with([
             'cursos.orientationCourses',
             'horarios',
-            'materiasprofesores.teachers.user'
-        ])->where('school_id', Auth::user()->school->id)
+            'materiasprofesores.teachers.user',
+            'forums' => function ($consulta) { $consulta->where('school_id', $this->institucionActiva()->id)->withCount('messages'); },
+        ])->where('school_id', $this->institucionActiva()->id)
             ->findOrFail($id);
-        Log::debug($materia);
+        abort_unless(app(\App\Services\AccesoInstitucionalService::class)->materias()->contains((int) $materia->id), 403);
         // Obtener horarios en formato legible
         $horarios = $materia->horarios->map(function ($h) {
             $day = MateriasHorarios::getDayWeek($h->day_of_week);

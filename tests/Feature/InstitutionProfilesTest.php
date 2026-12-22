@@ -31,10 +31,10 @@ class InstitutionProfilesTest extends InstitutionTestCase
 
     public function test_esquema_actual_preserva_ids_y_registros_historicos_al_consultar_vinculos(): void
     {
-        $this->comprobarVinculacion(false);
+        $this->comprobarVinculacion();
     }
 
-    private function comprobarVinculacion(bool $historica): void
+    private function comprobarVinculacion(): void
     {
         $otra = $this->segundaInstitucion();
         $nullable = DB::selectOne('SHOW COLUMNS FROM students WHERE Field = ?', ['school_user_id'])->Null === 'YES';
@@ -70,12 +70,6 @@ class InstitutionProfilesTest extends InstitutionTestCase
         $datosAlumno = $alumno->getAttributes();
         $datosDocente = $docente->getAttributes();
         unset($datosAlumno['school_user_id'], $datosDocente['school_user_id']);
-        if ($historica) {
-            $migracion = require database_path('migrations/2026_12_16_000005_link_profiles_to_institutional_memberships.php');
-            $migracion->up();
-            $identidad = require database_path('migrations/2026_12_16_000007_centralize_personal_identity.php');
-            $identidad->up();
-        }
         $this->assertTrue($alumno->fresh()->membership->is($this->membresia));
         $this->assertTrue($otroAlumno->fresh()->membership->is($otra));
         $this->assertTrue($docente->fresh()->membership->is($this->membresia));
@@ -86,12 +80,6 @@ class InstitutionProfilesTest extends InstitutionTestCase
         foreach ($datosAlumno as $campo => $valor) { $this->assertEquals($valor, $alumno->fresh()->getAttributes()[$campo]); }
         foreach ($datosDocente as $campo => $valor) { $this->assertEquals($valor, $docente->fresh()->getAttributes()[$campo]); }
         foreach ($tablas as $tabla) { $this->assertSame($anteriores[$tabla], DB::table($tabla)->orderBy('id')->get()->toJson(), $tabla); }
-    }
-
-    public function test_transformacion_historica_de_perfiles_requiere_esquema_anterior(): void
-    {
-        $this->markTestSkipped('La transformación de perfiles sin membresía y centralización de identidad requiere el esquema anterior a 000005/000007. No se repiten migraciones aplicadas en ave.');
-        $this->comprobarVinculacion(true);
     }
 
     public function test_membresia_admite_perfil_academico_y_laboral_con_relaciones_correctas(): void

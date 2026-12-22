@@ -607,6 +607,35 @@ class ResponsabilidadesAlumnosTest extends InstitutionTestCase
         $this->get(route('responsabilidades.show', $r->id))->assertOk()->assertDontSee('REF-INTERNA');
     }
 
+    public function test_selector_padre_requiere_contexto_vigente_y_permite_elegirlo_tras_aceptar(): void
+    {
+        $a = $this->alumno();
+        $u = $this->cuenta();
+        $this->actingAs($u)->withSession(['institution_context' => []]);
+        $this->get(route('institution.context.index'))->assertRedirect(route('responsabilidades.index'));
+        $this->get(route('responsabilidades.index'))->assertOk()->assertSee('No hay contextos institucionales vigentes.');
+
+        $r = $this->solicitar($a, $u);
+        $this->operar($r, 'aprobar')->assertOk();
+        $this->actingAs($u)->withSession(['institution_context' => []]);
+        $this->get(route('institution.context.index'))->assertRedirect(route('responsabilidades.index'));
+        $this->decision($r, $u, 'aceptar');
+        $this->actingAs($u)->withSession(['institution_context' => []]);
+        $contexto = app(InstitutionContextService::class)->contextosValidos($u)->sole();
+        $this->get(route('institution.context.index'))->assertOk()->assertSee('Padre')->assertSee('Seleccionar perfil');
+        $this->post(route('institution.context.switch'), [
+            'school_id' => $contexto['school_id'], 'role_id' => $contexto['role_id'],
+            'context_token' => session(InstitutionContextService::SESSION_TOKEN),
+        ])->assertRedirect(route('home'))->assertSessionHas(InstitutionContextService::SESSION_SCHOOL, $contexto['school_id']);
+        $this->get(route('institution.context.index'))->assertOk()->assertSee('Contexto activo');
+        $this->get(route('padres.alumnos.autorizacion', $a->id))->assertOk();
+        $this->get(route('school.alumnos.index'))->assertForbidden();
+        $this->get(route('forums.index'))->assertOk()->assertViewHas('materias', function ($materias) {
+            return $materias->isEmpty();
+        });
+        $this->get(route('forums.create'))->assertForbidden();
+    }
+
     public function test_pantallas_institucionales_y_formulario_legitimo_funcionan(): void
     {
         $a = $this->alumno(); $u = $this->cuenta(); $r = $this->solicitar($a, $u);

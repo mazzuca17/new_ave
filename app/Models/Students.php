@@ -47,7 +47,15 @@ class Students extends Model
 
     public function inscripciones()
     {
-        return $this->hasMany(AcademicYearCourseStudent::class, 'student_id');
+        return $this->hasMany(AcademicYearCourseStudent::class, 'student_id')
+            ->whereExists(function ($consulta) {
+                $consulta->selectRaw('1')->from('students as perfil')
+                    ->join('academic_year_courses as pareja', 'pareja.id', '=', 'student_enrollments.academic_year_course_id')
+                    ->join('cursos as curso', 'curso.id', '=', 'pareja.course_id')
+                    ->join('academic_years as ciclo', 'ciclo.id', '=', 'pareja.academic_year_id')
+                    ->whereColumn('perfil.id', 'student_enrollments.student_id')
+                    ->whereColumn('perfil.school_id', 'curso.school_id')->whereColumn('perfil.school_id', 'ciclo.school_id');
+            });
     }
 
     public function curso()

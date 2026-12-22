@@ -12,6 +12,19 @@ class Eventos extends Model
     const TYPE_PARTICULAR = 2;
 
     protected $table    = 'eventos';
+
+    public function scopeConsistentes($consulta)
+    {
+        return $consulta->where(function ($consulta) {
+            $consulta->whereNull('curso_id')->orWhereHas('curso', function ($curso) {
+                $curso->consistentes()->whereColumn('cursos.school_id', 'eventos.school_id');
+            });
+        })->where(function ($consulta) {
+            $consulta->whereNull('materia_id')->orWhereHas('materia', function ($materia) {
+                $materia->whereColumn('materias.school_id', 'eventos.school_id')->whereColumn('materias.curso_id', 'eventos.curso_id');
+            });
+        });
+    }
     protected $fillable = [
         'school_id',
         'user_id',

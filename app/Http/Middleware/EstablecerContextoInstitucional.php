@@ -71,7 +71,12 @@ class EstablecerContextoInstitucional
         $escuela = \App\Models\Schools::whereKey($contexto['school_id'])->lockForUpdate()->firstOrFail();
         abort_unless($escuela->estaOperativa(), 403, 'La institución no está operativa.');
         $gestionFamiliar = $alcance === 'responsabilidades' && $request->routeIs('padres.alumnos.autorizacion');
-        if (!$gestionFamiliar && (int) $usuario->school_id !== (int) $contexto['school_id']) {
+        $moduloAislado = $request->routeIs('school.alumnos.*', 'school.docentes.*', 'school.courses.*',
+            'school.ciclos.*', 'school.materias.*', 'school.events.*', 'school.dashboard',
+            'school.invitaciones.*', 'school.responsabilidades.*', 'school.perfiles.*',
+            'forums.*', 'mensajes.*', 'notifications.*', 'docente.*', 'adjuntos.*')
+            || $request->is('school/api/cursos', 'school/api/materias', 'school/api/eventos/*');
+        if (!$gestionFamiliar && !$moduloAislado && (int) $usuario->school_id !== (int) $contexto['school_id']) {
             abort(403, 'El modulo actual todavia no admite una institucion distinta de la pertenencia legacy.');
         }
 

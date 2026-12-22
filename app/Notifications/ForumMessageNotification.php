@@ -28,6 +28,7 @@ class ForumMessageNotification extends Notification
     public function toDatabase($notifiable)
     {
         return [
+            'school_id' => $this->forum->school_id,
             'title' => 'Nuevo mensaje en foro',
             'subject' => $this->forum->title,
             'message' => mb_strimwidth(strip_tags($this->message->body), 0, 120, '...'),

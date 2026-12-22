@@ -29,12 +29,12 @@ class HomeController extends Controller
      */
     public function index()
     {
-        $data_school   = Auth::user()->school;
-        $cursos        = Cursos::where('school_id', $data_school->id)->take(5)->get();
+        $data_school   = $this->institucionActiva();
+        $cursos        = Cursos::consistentes()->where('school_id', $data_school->id)->take(5)->get();
         $eventos       = $this->getLastEvents($data_school->id);
-        $totalEventos  = Eventos::where('school_id', $data_school->id)->count();
+        $totalEventos  = Eventos::consistentes()->where('school_id', $data_school->id)->count();
         $totalAlumnos  = Students::where('school_id', $data_school->id)->count();
-        $totalCursos = Cursos::where('school_id', $data_school->id)->count();
+        $totalCursos = Cursos::consistentes()->where('school_id', $data_school->id)->count();
 
         return view('school.index', compact('cursos', 'eventos', 'totalEventos', 'totalAlumnos', 'totalCursos'));
     }
@@ -47,7 +47,8 @@ class HomeController extends Controller
      */
     public function getLastEvents(int $id_school)
     {
-        $eventos =  Eventos::where('school_id', $id_school)
+        abort_unless($id_school === $this->institucionActiva()->id, 403);
+        $eventos =  Eventos::consistentes()->where('school_id', $id_school)
             ->where('fecha', '>=', now()->subDays(self::RANGO_DIAS_EVENTOS_SHOW))
             ->take(self::CANT_EVENTOS)
             ->get();
@@ -56,8 +57,8 @@ class HomeController extends Controller
             $data_eventos = [];
 
             foreach ($eventos as $item) {
-                $curso   = Cursos::where('id', $item->curso_id)->first();
-                $materia = Materias::where('id', $item->materia_id)->first();
+                $curso   = Cursos::consistentes()->where('id', $item->curso_id)->first();
+                $materia = Materias::consistentes()->where('id', $item->materia_id)->first();
 
                 $data_eventos[] = [
                     'title'       => $item->title,
@@ -75,6 +76,7 @@ class HomeController extends Controller
 
     public function getCourses(int $id_school)
     {
-        return Cursos::where('schoold_id', $id_school)->get();
+        abort_unless($id_school === $this->institucionActiva()->id, 403);
+        return Cursos::consistentes()->where('school_id', $id_school)->get();
     }
 }

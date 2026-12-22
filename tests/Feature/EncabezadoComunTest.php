@@ -60,7 +60,8 @@ class EncabezadoComunTest extends InstitutionTestCase
                 ->assertSee('class="nav nav-primary"', false)->assertSee('Mis perfiles');
             $this->comprobarEncabezado($respuesta->getContent());
         }
-        $contexto = $this->get(route('institution.context.index'))->assertForbidden();
+        $this->get(route('institution.context.index'))->assertRedirect(route('responsabilidades.index'));
+        $contexto = $this->get(route('responsabilidades.index'))->assertOk()->assertSee('No hay contextos institucionales vigentes.');
         $this->comprobarEncabezado($contexto->getContent());
         $this->get(route('school.dashboard'))->assertForbidden();
     }
@@ -121,15 +122,15 @@ class EncabezadoComunTest extends InstitutionTestCase
         $this->comprobarEncabezado($restablecer->getContent());
     }
 
-    public function test_contexto_de_otra_institucion_no_ofrece_modulos_legacy_bloqueados(): void
+    public function test_contexto_de_otra_institucion_permite_modulos_aislados(): void
     {
         $otra = $this->segundaInstitucion();
         $colegio = $this->asignarRol('Colegio', $otra);
         $this->actingAs($this->usuario)->withSession($this->contexto($colegio, $otra));
         $respuesta = $this->get(route('invitaciones.index'))->assertOk()
-            ->assertSee('Mis perfiles')->assertDontSee(route('school.alumnos.index'))
-            ->assertDontSee('Nueva entrega')->assertDontSee('Ver todas las notificaciones');
+            ->assertSee('Mis perfiles')->assertSee(route('school.alumnos.index'))
+            ->assertSee('Ver todas las notificaciones');
         $this->comprobarEncabezado($respuesta->getContent());
-        $this->get(route('school.dashboard'))->assertForbidden();
+        $this->get(route('school.dashboard'))->assertOk();
     }
 }

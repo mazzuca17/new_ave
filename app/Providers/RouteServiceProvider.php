@@ -52,23 +52,28 @@ class RouteServiceProvider extends ServiceProvider
         if ($mostrarInvitaciones && \App\Models\InvitacionInstitucional::where('destinatario_id', $usuario->id)->where('estado', 'pendiente')->where('expires_at', '>', now())->exists()) {
             return redirect()->route('invitaciones.index');
         }
-        if ($mostrarInvitaciones && \App\Models\ResponsabilidadAlumno::whereNotNull('aprobada_at')
+        $activo = $contextService->obtenerContexto($usuario);
+        $contextos = $activo ? collect([$activo]) : $contextService->contextosValidos($usuario);
+
+        if (!$activo && $contextos->count() === 1) {
+            $contextService->establecer($contextos->first());
+        }
+
+        if ($contextos->count() <= 1 && optional($contextos->first()['role'] ?? null)->name !== 'Alumno'
+            && $mostrarInvitaciones && \App\Models\ResponsabilidadAlumno::whereNotNull('aprobada_at')
             ->whereIn('estado', ['aprobada', 'aceptada'])->where(function ($q) use ($usuario) {
                 $q->where('destinatario_id', $usuario->id)->orWhereHas('alumno', function ($q) use ($usuario) { $q->where('user_id', $usuario->id); });
             })->exists()) {
             return redirect()->route('responsabilidades.index');
         }
 
-        $activo = $contextService->obtenerContexto($usuario);
-        $contextos = $activo ? collect([$activo]) : $contextService->contextosValidos($usuario);
         if ($contextos->count() === 1) {
             $contexto = $contextos->first();
-            if (!$activo) { $contextService->establecer($contexto); }
-
             return match ($contexto['role']->name) {
                 'Colegio' => redirect()->route('school.dashboard'),
                 'Docente' => redirect()->route('docente.dashboard'),
                 'Padre' => redirect()->route('responsabilidades.index'),
+                'Alumno' => redirect()->route('forums.index'),
                 default => abort(403, 'El rol activo no tiene un destino disponible.'),
             };
         }
@@ -78,7 +83,7 @@ class RouteServiceProvider extends ServiceProvider
             return redirect()->route('institution.context.index');
         }
 
-        abort(403, 'El usuario no tiene un contexto institucional vigente.');
+        return redirect()->route('responsabilidades.index');
     }
 
     /**

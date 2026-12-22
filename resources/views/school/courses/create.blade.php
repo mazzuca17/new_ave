@@ -48,7 +48,7 @@
 
                                 <div class="form-group form-group-default" id="orientacion-group" style="display: none;">
                                     <label for="orientacion_id">Orientación</label>
-                                    <select class="form-control" name="orientacion_id" id="orientacion_id">
+                                    <select class="form-control" name="orientacion_id" id="orientacion_id" required>
                                         <option value="">Seleccionar orientación</option>
                                         @foreach ($orientation as $orientacion)
                                             <option value="{{ $orientacion->id }}">
@@ -76,7 +76,7 @@
             const nivel = document.getElementById('nivel').value;
             const orientacionGroup = document.getElementById('orientacion-group');
 
-            if (nivel === 'Secundaria' || nivel === 'Técnica') {
+            if (nivel) {
                 orientacionGroup.style.display = 'block';
             } else {
                 orientacionGroup.style.display = 'none';
@@ -84,11 +84,11 @@
         }
     </script>
     <script>
-        document.querySelector('form').addEventListener('submit', function(e) {
+        document.getElementById('nivel').form.addEventListener('submit', function(e) {
             const nivel = document.getElementById('nivel').value;
             const orientacion = document.getElementById('orientacion_id').value;
 
-            if ((nivel === 'Secundaria' || nivel === 'Técnica') && !orientacion) {
+            if (nivel && !orientacion) {
                 e.preventDefault();
                 alert('Debe seleccionar una orientación para el nivel seleccionado.');
             }

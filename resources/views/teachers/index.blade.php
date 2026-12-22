@@ -8,6 +8,7 @@
                 <div class="d-flex align-items-left align-items-md-center flex-column flex-md-row">
                     <div>
                         <h2 class="text-white op-7 mb-2">¡Hola {{ Auth::user()->name }}!</h2>
+                        <div class="text-white">@include('layouts.contexto_activo')</div>
                     </div>
                 </div>
             </div>
