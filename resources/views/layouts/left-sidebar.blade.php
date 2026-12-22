@@ -71,6 +71,12 @@
                     </li>
                 @endif
 
+                @if (in_array($rolEncabezado, ['Colegio', 'Docente', 'Alumno', 'Padre'], true) && $contextoNavegacion && app(\App\Services\AccesoInstitucionalService::class)->puedeUsarMensajeria(auth()->user(), $rolEncabezado, $contextoNavegacion['school_id']))
+                    <li class="nav-item {{ request()->routeIs('comunicados.*') ? 'active' : '' }}">
+                        <a href="{{ route('comunicados.index') }}"><i class="fas fa-bullhorn"></i><p>Comunicados</p></a>
+                    </li>
+                @endif
+
                 @if ($rolEncabezado === 'Docente' && $contextoNavegacion)
                     <li class="nav-item">
                         <a href="{{ route('docente.dashboard') }}">

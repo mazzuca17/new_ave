@@ -51,9 +51,14 @@ class AdjuntosInstitucionalesService
 
     public function eliminarMensajesAlConfirmar($rutas): void
     {
-        DB::afterCommit(function () use ($rutas) {
+        $this->eliminarAlConfirmar($rutas, 'mensajes');
+    }
+
+    public function eliminarAlConfirmar($rutas, string $directorio): void
+    {
+        DB::afterCommit(function () use ($rutas, $directorio) {
             foreach ($rutas as $ruta) {
-                if (strpos($ruta, 'private/ave012/mensajes/') === 0 && strpos($ruta, '..') === false && strpos($ruta, '\\') === false) {
+                if (strpos($ruta, 'private/ave012/'.$directorio.'/') === 0 && strpos($ruta, '..') === false && strpos($ruta, '\\') === false) {
                     Storage::disk('local')->delete($ruta);
                 }
             }
