@@ -59,6 +59,20 @@ Route::get('familia/alumnos/{id}/autorizacion', [\App\Http\Controllers\Responsab
 
 Route::middleware(['auth', 'institution', 'context'])->group(function () {
 
+    Route::prefix('comunicados')->as('comunicados.')->group(function () {
+        $controlador = \App\Http\Controllers\ComunicadoController::class;
+        Route::get('', [$controlador, 'index'])->name('index');
+        Route::get('crear', [$controlador, 'crear'])->name('create');
+        Route::post('', [$controlador, 'guardar'])->name('store');
+        Route::get('{id}', [$controlador, 'show'])->whereNumber('id')->name('show');
+        Route::get('{id}/editar', [$controlador, 'crear'])->whereNumber('id')->name('edit');
+        Route::put('{id}', [$controlador, 'guardar'])->whereNumber('id')->name('update');
+        Route::patch('{id}/archivar', [$controlador, 'archivar'])->whereNumber('id')->name('archive');
+        Route::delete('{id}/borrador', [$controlador, 'descartar'])->whereNumber('id')->name('discard');
+        Route::post('{id}/comentarios', [$controlador, 'comentar'])->whereNumber('id')->name('comment');
+        Route::get('{id}/adjuntos/{adjunto}', [$controlador, 'adjunto'])->whereNumber('id')->whereNumber('adjunto')->name('attachment');
+    });
+
     Route::get('adjuntos/{tipo}/{id}', [\App\Http\Controllers\AdjuntoInstitucionalController::class, 'descargar'])
         ->where('tipo', 'mensaje|foro')->whereNumber('id')->name('adjuntos.descargar');
 

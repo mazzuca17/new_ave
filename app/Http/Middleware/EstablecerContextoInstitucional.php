@@ -74,7 +74,7 @@ class EstablecerContextoInstitucional
         $moduloAislado = $request->routeIs('school.alumnos.*', 'school.docentes.*', 'school.courses.*',
             'school.ciclos.*', 'school.materias.*', 'school.events.*', 'school.dashboard',
             'school.invitaciones.*', 'school.responsabilidades.*', 'school.perfiles.*',
-            'forums.*', 'mensajes.*', 'notifications.*', 'docente.*', 'adjuntos.*')
+            'forums.*', 'mensajes.*', 'comunicados.*', 'notifications.*', 'docente.*', 'adjuntos.*')
             || $request->is('school/api/cursos', 'school/api/materias', 'school/api/eventos/*');
         if (!$gestionFamiliar && !$moduloAislado && (int) $usuario->school_id !== (int) $contexto['school_id']) {
             abort(403, 'El modulo actual todavia no admite una institucion distinta de la pertenencia legacy.');

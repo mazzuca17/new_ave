@@ -10,6 +10,16 @@ use App\Notifications\ForumMessageNotification;
 
 class NotificacionesInstitucionalesService
 {
+    public function comunicadoPublicado(\App\Models\Comunicado $comunicado, $destinatarios): void
+    {
+        \Illuminate\Support\Facades\Notification::send($destinatarios, new \App\Notifications\ComunicadoPublicadoNotification($comunicado));
+    }
+
+    public function marcarComunicadoLeido(User $usuario, int $id): void
+    {
+        $usuario->unreadNotifications()->where('type', \App\Notifications\ComunicadoPublicadoNotification::class)
+            ->where('data->comunicado_id', $id)->get()->each->markAsRead();
+    }
     public function mensajeEnviado(Emails $mensaje, $destinatarios): void
     {
         \Illuminate\Support\Facades\Notification::send($destinatarios, new AnnouncementNotification($mensaje));
@@ -30,6 +40,12 @@ class NotificacionesInstitucionalesService
         $consulta = $noLeidas ? $usuario->unreadNotifications() : $usuario->notifications();
         return $consulta->latest()->get()->filter(function ($notificacion) use ($contexto, $usuario) {
             $datos = $notificacion->data;
+            if ($notificacion->type === \App\Notifications\ComunicadoPublicadoNotification::class) {
+                if (!$contexto || app(InstitutionContextService::class)->esSuperadmin($usuario)
+                    || !app(AccesoInstitucionalService::class)->puedeUsarMensajeria($usuario, $contexto['role']->name, $contexto['school_id'])) { return false; }
+                return app(ComunicadosInstitucionalesService::class)->visibles()->whereNotNull('publicado_at')->whereNull('archivado_at')
+                    ->whereKey($datos['comunicado_id'] ?? 0)->exists();
+            }
             if ($notificacion->type === AnnouncementNotification::class) {
                 if (!$contexto || app(InstitutionContextService::class)->esSuperadmin($usuario)) { return false; }
                 if (!app(AccesoInstitucionalService::class)->puedeUsarMensajeria($usuario, $contexto['role']->name, $contexto['school_id'])) { return false; }

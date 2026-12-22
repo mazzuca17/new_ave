@@ -1,5 +1,5 @@
 @php
-    $seleccion = array_map('strval', array_filter((array) old('to', $borrador ? $borrador->recipients->pluck('recipient_id')->all() : []), 'is_scalar'));
+    $seleccion = array_map('strval', array_filter((array) old('to', $seleccionInicial ?? ($borrador ? $borrador->recipients->pluck('recipient_id')->all() : [])), 'is_scalar'));
     $rol = app(\App\Services\InstitutionContextService::class)->rolActivo(auth()->user());
     $grupos = [
         'Colegio' => ['0' => 'Todos los usuarios autorizados', 'role:Padre' => 'Todos los padres', 'role:Alumno' => 'Todos los alumnos', 'role:Docente' => 'Todos los docentes'],
@@ -15,7 +15,7 @@
             'iniciales' => mb_strtoupper(mb_substr($usuario->name, 0, 1) . mb_substr($usuario->last_name ?? '', 0, 1)),
         ];
     })->values();
-    $gruposDisponibles = collect($grupos)->map(function ($nombre, $valor) use ($users) {
+    $gruposDisponibles = $gruposPersonalizados ?? collect($grupos)->map(function ($nombre, $valor) use ($users) {
         $integrantes = (string) $valor === '0' ? $users : $users->filter(function ($usuario) use ($valor) {
             return $usuario->roles->contains('name', substr($valor, 5));
         });
