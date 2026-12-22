@@ -15,7 +15,7 @@ class EducationalLevelsSeeder extends Seeder
      */
     public function run()
     {
-        EducationalLevels::insert([
+        foreach ([
 
             [
                 'name'        => 'Primario',
@@ -36,6 +36,8 @@ class EducationalLevelsSeeder extends Seeder
                 'updated_at'  => Carbon::now()
             ],
 
-        ]);
+        ] as $datos) {
+            EducationalLevels::firstOrCreate(['name' => $datos['name']], $datos);
+        }
     }
 }
