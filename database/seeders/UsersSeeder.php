@@ -2,13 +2,9 @@
 
 namespace Database\Seeders;
 
-use App\Models\Students;
 use Illuminate\Database\Seeder;
 use App\Models\User;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Log;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 class UsersSeeder extends Seeder
@@ -20,35 +16,6 @@ class UsersSeeder extends Seeder
      */
     public function run()
     {
-        // Crear roles
-        $rolesData = [
-            [
-                'name'         => 'Superadmin',
-                'display_name' => 'superadmin'
-            ],
-            [
-                'name'         => 'Colegio',
-                'display_name' => 'colegio'
-            ],
-            [
-                'name'         => 'Docente',
-                'display_name' => 'docente'
-            ],
-            [
-                'name'         => 'Alumno',
-                'display_name' => 'alumno'
-            ],
-            [
-                'name'         => 'Padre',
-                'display_name' => 'padre'
-            ],
-        ];
-
-        foreach ($rolesData as $roleData) {
-            app(PermissionRegistrar::class)->setPermissionsTeamId(0);
-            Role::create($roleData);
-        }
-
         // Crear usuarios
         $users = [
             [
@@ -70,7 +37,7 @@ class UsersSeeder extends Seeder
         ];
 
         foreach ($users as $userData) {
-            $user = User::create([
+            $user = User::firstOrCreate(['email' => $userData['email']], [
                 'name'      => $userData['name'],
                 'email'     => $userData['email'],
                 'password'  => Hash::make($userData['password']),
@@ -79,8 +46,14 @@ class UsersSeeder extends Seeder
 
             // Asignar roles al usuario
             if (!empty($userData['roles'])) {
-                app(PermissionRegistrar::class)->setPermissionsTeamId(0);
-                $user->assignRole($userData['roles']);
+                $registrar = app(PermissionRegistrar::class);
+                $anterior = $registrar->getPermissionsTeamId();
+                try {
+                    $registrar->setPermissionsTeamId(\App\Services\InstitutionContextService::TEAM_GLOBAL);
+                    $user->assignRole($userData['roles']);
+                } finally {
+                    $registrar->setPermissionsTeamId($anterior);
+                }
             }
         }
     }
