@@ -28,4 +28,35 @@ class AdjuntosInstitucionalesService
             $this->rutas = [];
         }
     }
+
+    public function copiarMensaje(string $ruta): string
+    {
+        abort_if(strpos($ruta, '..') !== false || strpos($ruta, '\\') !== false, 404);
+        $privado = strpos($ruta, 'private/ave012/mensajes/') === 0;
+        abort_unless($privado || strpos($ruta, 'attachments/') === 0, 404);
+        $origen = Storage::disk($privado ? 'local' : 'public');
+        abort_unless($origen->exists($ruta), 404);
+        $destino = 'private/ave012/mensajes/'.\Illuminate\Support\Str::uuid().'.'.pathinfo($ruta, PATHINFO_EXTENSION);
+        $this->rutas[] = $destino;
+        $flujo = $origen->readStream($ruta);
+        try {
+            if (!Storage::disk('local')->put($destino, $flujo)) {
+                throw new \RuntimeException('No se pudo copiar el adjunto.');
+            }
+        } finally {
+            if (is_resource($flujo)) { fclose($flujo); }
+        }
+        return $destino;
+    }
+
+    public function eliminarMensajesAlConfirmar($rutas): void
+    {
+        DB::afterCommit(function () use ($rutas) {
+            foreach ($rutas as $ruta) {
+                if (strpos($ruta, 'private/ave012/mensajes/') === 0 && strpos($ruta, '..') === false && strpos($ruta, '\\') === false) {
+                    Storage::disk('local')->delete($ruta);
+                }
+            }
+        });
+    }
 }

@@ -65,6 +65,12 @@
                     </li>
                 @endif
 
+                @if (in_array($rolEncabezado, ['Docente', 'Alumno', 'Padre'], true) && $contextoNavegacion)
+                    <li class="nav-item {{ request()->routeIs('mensajes.*') ? 'active' : '' }}">
+                        <a href="{{ route('mensajes.index') }}"><i class="fas fa-envelope"></i><p>Mensajería</p></a>
+                    </li>
+                @endif
+
                 @if ($rolEncabezado === 'Docente' && $contextoNavegacion)
                     <li class="nav-item">
                         <a href="{{ route('docente.dashboard') }}">
