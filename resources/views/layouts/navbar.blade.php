@@ -42,7 +42,11 @@
                                                  : '#');
                                          $icon = $notification->data['icon'] ?? 'fa-envelope';
                                      @endphp
-                                     <a href="{{ $url }}">
+                                     <a href="{{ $url }}"
+                                         @if ($notification->type === \App\Notifications\ChatMensajeNotification::class)
+                                             data-chat-conversacion="{{ $notification->data['conversacion_id'] }}"
+                                             data-chat-mensaje="{{ $notification->data['mensaje_id'] }}"
+                                         @endif>
                                          <div class="notif-icon notif-primary"> <i class="fa {{ $icon }}"></i> </div>
                                          <div class="notif-content">
                                              <span class="block">

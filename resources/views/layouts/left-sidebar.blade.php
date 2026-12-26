@@ -72,6 +72,9 @@
                 @endif
 
                 @if (in_array($rolEncabezado, ['Colegio', 'Docente', 'Alumno', 'Padre'], true) && $contextoNavegacion && app(\App\Services\AccesoInstitucionalService::class)->puedeUsarMensajeria(auth()->user(), $rolEncabezado, $contextoNavegacion['school_id']))
+                    <li class="nav-item {{ request()->routeIs('chat.*') ? 'active' : '' }}">
+                        <a href="{{ route('chat.index') }}"><i class="fas fa-comment"></i><p>Chat institucional</p></a>
+                    </li>
                     <li class="nav-item {{ request()->routeIs('comunicados.*') ? 'active' : '' }}">
                         <a href="{{ route('comunicados.index') }}"><i class="fas fa-bullhorn"></i><p>Comunicados</p></a>
                     </li>
