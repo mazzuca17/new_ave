@@ -33,18 +33,42 @@ class NotificacionesInstitucionalesService
             })->each->markAsRead();
     }
 
+    public function chatEnviado(\App\Models\ChatConversacion $conversacion, \App\Models\ChatMensaje $mensaje, User $destinatario): void
+    {
+        $destinatario->notify(new \App\Notifications\ChatMensajeNotification($conversacion, $mensaje));
+    }
+
+    public function marcarChatLeido(User $usuario, int $conversacion, int $hasta): void
+    {
+        $usuario->unreadNotifications()->where('type', \App\Notifications\ChatMensajeNotification::class)
+            ->where('data->conversacion_id', $conversacion)
+            ->where('data->mensaje_id', '<=', $hasta)->update(['read_at' => now()]);
+    }
+
     public function visibles(User $usuario, bool $noLeidas = false)
     {
         $contexto = request()->attributes->get('institution_context')
             ?? app(InstitutionContextService::class)->obtenerContexto($usuario);
         $consulta = $noLeidas ? $usuario->unreadNotifications() : $usuario->notifications();
-        return $consulta->latest()->get()->filter(function ($notificacion) use ($contexto, $usuario) {
+        $chatsVisibles = [];
+        return $consulta->latest()->get()->filter(function ($notificacion) use ($contexto, $usuario, &$chatsVisibles) {
             $datos = $notificacion->data;
             if ($notificacion->type === \App\Notifications\ComunicadoPublicadoNotification::class) {
                 if (!$contexto || app(InstitutionContextService::class)->esSuperadmin($usuario)
                     || !app(AccesoInstitucionalService::class)->puedeUsarMensajeria($usuario, $contexto['role']->name, $contexto['school_id'])) { return false; }
                 return app(ComunicadosInstitucionalesService::class)->visibles()->whereNotNull('publicado_at')->whereNull('archivado_at')
                     ->whereKey($datos['comunicado_id'] ?? 0)->exists();
+            }
+            if ($notificacion->type === \App\Notifications\ChatMensajeNotification::class) {
+                if (!$contexto || ($datos['school_id'] ?? null) !== $contexto['school_id']) { return false; }
+                $id = (int) ($datos['conversacion_id'] ?? 0);
+                if (!isset($chatsVisibles[$id])) {
+                    if (app(InstitutionContextService::class)->esSuperadmin($usuario)) { return false; }
+                    $chat = app(ChatInstitucionalService::class);
+                    $conversacion = $chat->conversaciones($contexto)->find($id);
+                    $chatsVisibles[$id] = $conversacion && $chat->visible($conversacion, $usuario, $contexto);
+                }
+                return $chatsVisibles[$id];
             }
             if ($notificacion->type === AnnouncementNotification::class) {
                 if (!$contexto || app(InstitutionContextService::class)->esSuperadmin($usuario)) { return false; }

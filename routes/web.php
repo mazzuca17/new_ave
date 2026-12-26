@@ -59,6 +59,18 @@ Route::get('familia/alumnos/{id}/autorizacion', [\App\Http\Controllers\Responsab
 
 Route::middleware(['auth', 'institution', 'context'])->group(function () {
 
+    Route::prefix('chat')->as('chat.')->group(function () {
+        $controlador = \App\Http\Controllers\ChatInstitucionalController::class;
+        Route::get('', [$controlador, 'index'])->name('index');
+        Route::get('conversaciones', [$controlador, 'conversaciones'])->name('conversaciones');
+        Route::get('destinatarios', [$controlador, 'destinatarios'])->name('destinatarios');
+        Route::post('conversaciones', [$controlador, 'crear'])->middleware('throttle:30,1,chat-crear')->name('crear');
+        Route::get('{id}/mensajes', [$controlador, 'historial'])->whereNumber('id')->name('historial');
+        Route::post('{id}/mensajes', [$controlador, 'enviar'])->whereNumber('id')->middleware('throttle:60,1,chat-enviar')->name('enviar');
+        Route::post('{id}/lectura', [$controlador, 'lectura'])->whereNumber('id')->name('lectura');
+        Route::get('{id}/adjuntos/{adjunto}', [$controlador, 'adjunto'])->whereNumber('id')->whereNumber('adjunto')->name('adjunto');
+    });
+
     Route::prefix('comunicados')->as('comunicados.')->group(function () {
         $controlador = \App\Http\Controllers\ComunicadoController::class;
         Route::get('', [$controlador, 'index'])->name('index');
