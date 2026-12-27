@@ -6,7 +6,10 @@ use App\Models\Emails;
 use App\Models\Forum;
 use App\Models\User;
 use App\Notifications\AnnouncementNotification;
+use App\Notifications\ChatMensajeNotification;
+use App\Notifications\ComunicadoPublicadoNotification;
 use App\Notifications\ForumMessageNotification;
+use Illuminate\Notifications\DatabaseNotification;
 
 class NotificacionesInstitucionalesService
 {
@@ -47,12 +50,42 @@ class NotificacionesInstitucionalesService
 
     public function visibles(User $usuario, bool $noLeidas = false)
     {
+        return $this->agruparVisibles($usuario, $noLeidas)->map(function ($grupo) {
+            return $grupo->firstWhere('read_at', null) ?? $grupo->first();
+        })->values();
+    }
+
+    public function marcarLeida(User $usuario, string $id): void
+    {
+        $grupo = $this->agruparVisibles($usuario, false)->first(function ($grupo) use ($id) {
+            return $grupo->contains('id', $id);
+        });
+        abort_unless($grupo, 404);
+        $grupo->each->markAsRead();
+    }
+
+    private function clave(DatabaseNotification $notificacion): string
+    {
+        $campos = [
+            AnnouncementNotification::class => 'announcement_id',
+            ComunicadoPublicadoNotification::class => 'comunicado_id',
+            ChatMensajeNotification::class => 'mensaje_id',
+        ];
+        $campo = $campos[$notificacion->type] ?? null;
+        return $campo ? $notificacion->type.':'.(int) $notificacion->data[$campo] : $notificacion->id;
+    }
+
+    private function agruparVisibles(User $usuario, bool $noLeidas)
+    {
         $contexto = request()->attributes->get('institution_context')
             ?? app(InstitutionContextService::class)->obtenerContexto($usuario);
         $consulta = $noLeidas ? $usuario->unreadNotifications() : $usuario->notifications();
         $chatsVisibles = [];
         return $consulta->latest()->get()->filter(function ($notificacion) use ($contexto, $usuario, &$chatsVisibles) {
             $datos = $notificacion->data;
+            if (isset($datos['school_id']) && in_array($notificacion->type, [
+                AnnouncementNotification::class, ComunicadoPublicadoNotification::class, ChatMensajeNotification::class,
+            ], true) && (!$contexto || (int) $datos['school_id'] !== $contexto['school_id'])) { return false; }
             if ($notificacion->type === \App\Notifications\ComunicadoPublicadoNotification::class) {
                 if (!$contexto || app(InstitutionContextService::class)->esSuperadmin($usuario)
                     || !app(AccesoInstitucionalService::class)->puedeUsarMensajeria($usuario, $contexto['role']->name, $contexto['school_id'])) { return false; }
@@ -60,7 +93,7 @@ class NotificacionesInstitucionalesService
                     ->whereKey($datos['comunicado_id'] ?? 0)->exists();
             }
             if ($notificacion->type === \App\Notifications\ChatMensajeNotification::class) {
-                if (!$contexto || ($datos['school_id'] ?? null) !== $contexto['school_id']) { return false; }
+                if (!$contexto || !isset($datos['school_id']) || (int) ($datos['mensaje_id'] ?? 0) <= 0) { return false; }
                 $id = (int) ($datos['conversacion_id'] ?? 0);
                 if (!isset($chatsVisibles[$id])) {
                     if (app(InstitutionContextService::class)->esSuperadmin($usuario)) { return false; }
@@ -74,10 +107,8 @@ class NotificacionesInstitucionalesService
                 if (!$contexto || app(InstitutionContextService::class)->esSuperadmin($usuario)) { return false; }
                 if (!app(AccesoInstitucionalService::class)->puedeUsarMensajeria($usuario, $contexto['role']->name, $contexto['school_id'])) { return false; }
                 return Emails::where('school_id', $contexto['school_id'])->estadoBorrador(false)->whereKey($datos['announcement_id'] ?? 0)
-                    ->where(function ($consulta) use ($usuario) {
-                        $consulta->where('sender_id', $usuario->id)->orWhereHas('recipients', function ($destinatario) use ($usuario) {
-                            $destinatario->where('recipient_id', $usuario->id)->whereNull('deleted_at');
-                        });
+                    ->whereHas('recipients', function ($destinatario) use ($usuario) {
+                        $destinatario->where('recipient_id', $usuario->id)->whereNull('deleted_at');
                     })->exists();
             }
             if ($notificacion->type === ForumMessageNotification::class) {
@@ -90,6 +121,8 @@ class NotificacionesInstitucionalesService
                 \App\Notifications\ResponsabilidadAlumnoNotification::class,
                 \App\Notifications\DesignacionAdministrativaNotification::class,
             ], true);
-        })->values();
+        })->groupBy(function ($notificacion) {
+            return $this->clave($notificacion);
+        });
     }
 }

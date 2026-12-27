@@ -14,4 +14,12 @@ class NotificationController extends Controller
 
         return view('notifications.index', compact('notifications'));
     }
+
+    public function marcarLeida(string $id)
+    {
+        $this->institucionActiva();
+        app(\App\Services\NotificacionesInstitucionalesService::class)->marcarLeida(auth()->user(), $id);
+
+        return back();
+    }
 }

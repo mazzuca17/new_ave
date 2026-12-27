@@ -89,6 +89,8 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
         ->where('tipo', 'mensaje|foro')->whereNumber('id')->name('adjuntos.descargar');
 
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('/notifications/{id}/leida', [NotificationController::class, 'marcarLeida'])
+        ->whereUuid('id')->name('notifications.read');
 
     Route::get('school/materias/{id_materia}', [MateriasController::class, 'showDetail'])
         ->whereNumber('id_materia')->middleware('role:Colegio|Docente|Alumno')->name('school.materias.details');
