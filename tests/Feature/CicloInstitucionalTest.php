@@ -27,6 +27,8 @@ class CicloInstitucionalTest extends InstitutionTestCase
         parent::setUp();
         $this->superadmin = $this->cuenta();
         $rol = Role::firstOrCreate(['name'=>'Superadmin','team_id'=>0,'guard_name'=>'web']);
+        $colegio = Role::firstOrCreate(['name'=>'Colegio','team_id'=>0,'guard_name'=>'web']);
+        $colegio->givePermissionTo(CicloInstitucionalService::PERMISO_ADMINISTRAR);
         setPermissionsTeamId(0);
         $this->superadmin->assignRole($rol);
         $this->comoSuper();

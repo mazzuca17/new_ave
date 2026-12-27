@@ -32,3 +32,14 @@ Confirmar los textos en una sesión autenticada. Abrí la campana y seleccioná 
 2. Abrir los enlaces a `/mensajes/{id}`, `/comunicados/{id}` y `/chat?conversacion={id}`. Verificar el destino y la lectura al llegar al final de la conversación. Comprobar el caso de un mensaje antiguo sin URL.
 3. Cambiar institución y rol con el mismo usuario. Revisar la campana, volver con el navegador y probar un formulario anterior en otra pestaña. Confirmar que el contexto vencido impida el marcado.
 4. Revisar la navegación completa en escritorio y móvil con sesión autenticada, incluida la apertura de la barra superior, el menú, el estado vacío y la paginación.
+
+## Validación integral final — 27/12/2026
+
+- MySQL 8.4.3 aislado, puerto 43312.
+- Suite general: 294 pruebas y 21.627 aserciones aprobadas.
+- Cero errores, fallos u omisiones.
+- Corrección de la preparación del catálogo global de roles
+  en las pruebas afectadas, sin modificar reglas de negocio.
+- Base de desarrollo y configuración local preservadas.
+- Validación realizada sobre la rama conjunta de chat
+  y notificaciones institucionales.

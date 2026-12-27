@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Spatie\Permission\Models\Role;
 use Tests\InstitutionTestCase;
 
 class CorreccionesAve01307Test extends InstitutionTestCase
@@ -19,6 +20,7 @@ class CorreccionesAve01307Test extends InstitutionTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Role::firstOrCreate(['name' => 'Alumno', 'team_id' => 0, 'guard_name' => 'web']);
         $colegio = $this->asignarRol('Colegio', $this->membresia);
         $this->actingAs($this->usuario)->withSession($this->contexto($colegio));
     }

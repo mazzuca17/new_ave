@@ -82,7 +82,7 @@ class ResponsabilidadesAlumnosTest extends InstitutionTestCase
         foreach (['padres_hijos', 'responsabilidades_alumnos', 'roles_responsabilidades'] as $tabla) {
             $this->cantidadesIniciales[$tabla] = DB::table($tabla)->count();
         }
-        foreach (['Padre', 'Alumno', 'Docente'] as $nombre) {
+        foreach (['Padre', 'Alumno', 'Docente', 'Colegio'] as $nombre) {
             Role::firstOrCreate(['name' => $nombre, 'team_id' => 0, 'guard_name' => 'web']);
         }
         $colegio = $this->asignarRol('Colegio', $this->membresia);
