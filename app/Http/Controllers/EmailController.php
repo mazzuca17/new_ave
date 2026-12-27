@@ -261,6 +261,9 @@ class EmailController extends Controller
         $request->validate(['is_read' => 'required|boolean']);
         $leido = $request->boolean('is_read');
         $this->recibidos()->where('email_id', $id)->firstOrFail()->update(['is_read' => $leido, 'read_at' => $leido ? now() : null]);
+        if ($leido) {
+            app(NotificacionesInstitucionalesService::class)->marcarMensajeLeido(auth()->user(), $id);
+        }
         return redirect()->route('mensajes.index');
     }
 

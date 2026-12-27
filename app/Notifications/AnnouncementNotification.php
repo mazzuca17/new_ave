@@ -44,6 +44,7 @@ class AnnouncementNotification extends Notification implements ShouldQueue
         return [
             'school_id'       => $this->announcement->school_id,
             'announcement_id' => $this->announcement->id,
+            'url'             => route('mensajes.show', $this->announcement->id),
             'subject'         => $this->announcement->subject,
             'content'         => $this->announcement->body,
             'sender'          => $this->announcement->sender_id

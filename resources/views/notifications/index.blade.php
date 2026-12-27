@@ -16,18 +16,29 @@
                                     @php
                                         $url = $notification->data['url'] ??
                                             (isset($notification->data['announcement_id'])
-                                                ? url('/mensajes/' . $notification->data['announcement_id'])
+                                                ? route('mensajes.show', $notification->data['announcement_id'])
                                                 : '#');
                                     @endphp
-                                    <a href="{{ $url }}" class="list-group-item list-group-item-action">
-                                        <div class="d-flex w-100 justify-content-between">
-                                            <h5 class="mb-1">{{ $notification->data['subject'] ?? ($notification->data['title'] ?? 'Notificación') }}</h5>
-                                            <small>{{ $notification->created_at->diffForHumans() }}</small>
-                                        </div>
-                                        <p class="mb-1">{{ $notification->data['message'] ?? ($notification->data['content'] ?? 'Tienes una nueva notificación.') }}</p>
-                                    </a>
+                                    <div class="list-group-item d-block">
+                                        <a href="{{ $url }}" class="d-block text-break" style="overflow-wrap: anywhere;">
+                                            <div class="d-flex flex-wrap justify-content-between">
+                                                <h5 class="mb-1">{{ $notification->data['subject'] ?? ($notification->data['title'] ?? 'Notificación') }}</h5>
+                                                <small>{{ \Illuminate\Support\Str::ucfirst($notification->created_at->diffForHumans()) }}</small>
+                                            </div>
+                                            <p class="mb-1">{{ $notification->data['message'] ?? ($notification->data['content'] ?? 'Tenés una nueva notificación.') }}</p>
+                                        </a>
+                                        @if ($notification->read_at)
+                                            <span class="badge badge-secondary">Leída</span>
+                                        @else
+                                            <form method="POST" action="{{ route('notifications.read', $notification->id) }}" class="mt-2">
+                                                @csrf
+                                                @include('invitaciones.contexto')
+                                                <button type="submit" class="btn btn-sm btn-outline-primary">Marcar como leída</button>
+                                            </form>
+                                        @endif
+                                    </div>
                                 @empty
-                                    <p class="text-muted">No tienes notificaciones.</p>
+                                    <p class="text-muted">No tenés notificaciones.</p>
                                 @endforelse
                             </div>
                             <div class="mt-3">{{ $notifications->links() }}</div>

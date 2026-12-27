@@ -282,12 +282,19 @@ class AislamientoInstitucionalTest extends InstitutionTestCase
         foreach ([[$this->escuela->id, 'Notificacion-A-privada'], [$this->otra->school_id, 'Notificacion-B-privada']] as [$institucion, $asunto]) {
             $mensaje = Emails::create(['school_id' => $institucion, 'sender_id' => $this->usuario->id, 'subject' => $asunto, 'body' => 'Privado']);
             EmailsRecipient::create(['email_id' => $mensaje->id, 'recipient_id' => $this->usuario->id]);
-            $this->usuario->notifications()->create(['id' => (string) Str::uuid(), 'type' => AnnouncementNotification::class,
+            $avisos[$asunto] = $this->usuario->notifications()->create(['id' => (string) Str::uuid(), 'type' => AnnouncementNotification::class,
                 'data' => ['announcement_id' => $mensaje->id, 'subject' => $asunto]]);
         }
+        $this->usuario->notifications()->create(['id' => (string) Str::uuid(), 'type' => AnnouncementNotification::class,
+            'data' => $avisos['Notificacion-B-privada']->data]);
         $this->get(route('mensajes.index'))->assertOk()->assertSee('Notificacion-B-privada')->assertDontSee('Notificacion-A-privada');
         $this->get(route('mensajes.enviados'))->assertOk()->assertSee('Notificacion-B-privada')->assertDontSee('Notificacion-A-privada');
-        $this->get(route('notifications.index'))->assertOk()->assertSee('Notificacion-B-privada')->assertDontSee('Notificacion-A-privada');
+        $this->get(route('notifications.index'))->assertOk()->assertSee('Notificacion-B-privada')->assertDontSee('Notificacion-A-privada')
+            ->assertViewHas('notifications', fn ($lista) => $lista->total() === 1);
+        $contexto = ['context_token' => str_repeat('a', 64)];
+        $this->post(route('notifications.read', $avisos['Notificacion-A-privada']->id), $contexto)->assertNotFound();
+        $this->post(route('notifications.read', $avisos['Notificacion-B-privada']->id), $contexto)->assertRedirect();
+        $this->assertSame([$avisos['Notificacion-A-privada']->id], $this->usuario->unreadNotifications()->pluck('id')->all());
     }
 
     public function test_borrador_privado_se_envia_a_varios_destinatarios_sin_duplicados(): void

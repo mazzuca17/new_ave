@@ -28,7 +28,7 @@
                  <ul class="dropdown-menu notif-box animated fadeIn" aria-labelledby="notifDropdown">
                      <li>
                          <div class="dropdown-title">
-                             Tienes {{ $notifications->count() }} nuevas notificaciones
+                             {{ trans_choice('notificaciones.nuevas', $notifications->count()) }}
                          </div>
                      </li>
                      <li>
@@ -38,22 +38,30 @@
                                      @php
                                          $url = $notification->data['url'] ??
                                              (isset($notification->data['announcement_id'])
-                                                 ? url('/mensajes/' . $notification->data['announcement_id'])
+                                                 ? route('mensajes.show', $notification->data['announcement_id'])
                                                  : '#');
                                          $icon = $notification->data['icon'] ?? 'fa-envelope';
                                      @endphp
                                      <a href="{{ $url }}"
+                                         @if (in_array($notification->type, [
+                                             \App\Notifications\AnnouncementNotification::class,
+                                             \App\Notifications\ComunicadoPublicadoNotification::class,
+                                             \App\Notifications\ChatMensajeNotification::class,
+                                             \App\Notifications\ForumMessageNotification::class,
+                                         ], true))
+                                             data-notificacion-institucional
+                                         @endif
                                          @if ($notification->type === \App\Notifications\ChatMensajeNotification::class)
                                              data-chat-conversacion="{{ $notification->data['conversacion_id'] }}"
                                              data-chat-mensaje="{{ $notification->data['mensaje_id'] }}"
                                          @endif>
-                                         <div class="notif-icon notif-primary"> <i class="fa {{ $icon }}"></i> </div>
-                                         <div class="notif-content">
+                                         <div class="notif-icon notif-primary flex-shrink-0"> <i class="fa {{ $icon }}"></i> </div>
+                                         <div class="notif-content" style="min-width: 0; overflow-wrap: anywhere;">
                                              <span class="block">
                                                  {{ $notification->data['subject'] ?? ($notification->data['title'] ?? 'Nueva notificación') }}
                                              </span>
                                              <span class="time">
-                                                 {{ $notification->created_at->diffForHumans() }}
+                                                 {{ \Illuminate\Support\Str::ucfirst($notification->created_at->diffForHumans()) }}
                                              </span>
                                          </div>
                                      </a>
@@ -73,6 +81,11 @@
                  </ul>
              </li>
              <!-- Fin Notificaciones -->
+             <script>
+                 window.addEventListener('pageshow', function (evento) {
+                     if (evento.persisted) window.location.reload();
+                 });
+             </script>
 
              <!-- Sección perfil -->
              <li class="nav-item dropdown hidden-caret">

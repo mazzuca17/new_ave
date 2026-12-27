@@ -154,7 +154,8 @@
         const menu = document.querySelector('[aria-labelledby="notifDropdown"]');
         if (!menu) return;
         const centro = menu.querySelector('.notif-center');
-        for (const aviso of centro.querySelectorAll('[data-chat-conversacion]')) {
+        const selector = id === null ? '[data-notificacion-institucional]' : '[data-chat-conversacion]';
+        for (const aviso of centro.querySelectorAll(selector)) {
             if (id === null || (Number(aviso.dataset.chatConversacion) === id && Number(aviso.dataset.chatMensaje) <= hasta)) aviso.remove();
         }
         const cantidad = centro.querySelectorAll('a[href]').length;
