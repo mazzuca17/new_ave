@@ -434,6 +434,14 @@ class AislamientoInstitucionalTest extends InstitutionTestCase
 
     public function test_altas_de_perfiles_en_institucion_alternativa_preservan_la_identidad_previa(): void
     {
+        foreach (['Alumno', 'Docente'] as $rol) {
+            Role::firstOrCreate([
+                'name' => $rol,
+                'team_id' => InstitutionContextService::TEAM_GLOBAL,
+                'guard_name' => 'web',
+            ]);
+        }
+
         $anterior = $this->usuario->fresh()->getAttributes();
         foreach (['alumnos', 'docentes'] as $modulo) {
             $correo = uniqid('alta-ave012-').'@example.test';
