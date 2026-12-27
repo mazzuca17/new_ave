@@ -14,6 +14,21 @@ class PresentacionAve01307Test extends TestCase
         Route::middleware('web')->get('/_pruebas/presentacion/{codigo}', function (int $codigo) {
             abort($codigo, 'La solicitud no puede completarse.');
         })->where('codigo', '403|409');
+        Route::middleware('web')->get('/_pruebas/error/{codigo}', function (int $codigo) {
+            abort($codigo);
+        });
+    }
+
+    public function test_errores_http_en_espanol_conservan_el_codigo(): void
+    {
+        $this->assertSame('es', config('app.locale'));
+        $this->assertSame('es', config('app.fallback_locale'));
+        config(['app.debug' => false]);
+
+        foreach (__('http') as $codigo => [$titulo, $mensaje]) {
+            $this->get('/_pruebas/error/'.$codigo)->assertStatus($codigo)
+                ->assertSee('Error '.$codigo)->assertSee($titulo)->assertSee($mensaje);
+        }
     }
 
     public static function errores(): array

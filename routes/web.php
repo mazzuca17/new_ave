@@ -272,20 +272,23 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
         });
 
         // Rutas de esquemas de calificación
-        Route::group(['preix' => 'grading_schemes', 'as' => 'grading_schemes.'], function () {
+        Route::group(['prefix' => 'grading_schemes', 'middleware' => 'can:administrar institución', 'as' => 'grading_schemes.'], function () {
             Route::get('', [GradingSchemeController::class, 'index'])->name('index');
             Route::get('create', [GradingSchemeController::class, 'create'])->name('create');
             Route::post('', [GradingSchemeController::class, 'store'])->name('store');
-            Route::get('{grading_scheme}', [GradingSchemeController::class, 'show'])->name('show');
+            Route::get('{grading_scheme}', [GradingSchemeController::class, 'show'])->whereNumber('grading_scheme')->name('show');
             Route::get('{grading_scheme}/edit', [GradingSchemeController::class, 'edit'])->name('edit');
             Route::put('{grading_scheme}', [GradingSchemeController::class, 'update'])->name('update');
             Route::delete('{grading_scheme}', [GradingSchemeController::class, 'destroy'])->name('destroy');
+            Route::patch('{grading_scheme}/reactivar', [GradingSchemeController::class, 'reactivar'])->whereNumber('grading_scheme')->name('reactivar');
         });
 
 
         //Rutas de períodos académicos
-        Route::group(['prefix' => 'academic-periods', 'as' => 'academic_periods.'], function () {
+        Route::group(['prefix' => 'academic-periods', 'middleware' => 'can:administrar institución', 'as' => 'academic_periods.'], function () {
             Route::get('', [AcademicPeriodsController::class, 'index'])->name('index');
+            Route::post('', [AcademicPeriodsController::class, 'store'])->name('store');
+            Route::put('{periodo}', [AcademicPeriodsController::class, 'update'])->whereNumber('periodo')->name('update');
         });
     });
 

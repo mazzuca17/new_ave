@@ -72,6 +72,7 @@ class EstablecerContextoInstitucional
         abort_unless($escuela->estaOperativa(), 403, 'La institución no está operativa.');
         $gestionFamiliar = $alcance === 'responsabilidades' && $request->routeIs('padres.alumnos.autorizacion');
         $moduloAislado = $request->routeIs('school.alumnos.*', 'school.docentes.*', 'school.courses.*',
+            'school.grading_schemes.*', 'school.academic_periods.*',
             'school.ciclos.*', 'school.materias.*', 'school.events.*', 'school.dashboard',
             'school.invitaciones.*', 'school.responsabilidades.*', 'school.perfiles.*',
             'forums.*', 'mensajes.*', 'comunicados.*', 'chat.*', 'notifications.*', 'docente.*', 'adjuntos.*')

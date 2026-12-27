@@ -8,4 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 class GradingSchemaDetails extends Model
 {
     use HasFactory;
+
+    protected $table = 'grading_schema_details';
+    protected $fillable = ['valor', 'label', 'status'];
 }

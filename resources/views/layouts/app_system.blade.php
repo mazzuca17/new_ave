@@ -86,6 +86,7 @@
     <!-- Atlantis DEMO methods, don't include it in your project! -->
     <script src="{{ asset('js/setting-demo.js') }}"></script>
     <script src="{{ asset('js/demo.js') }}"></script>
+    @stack('scripts')
 
 
 
