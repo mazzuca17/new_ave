@@ -5,7 +5,7 @@
 @endforeach
 @if (isset($errors) && $errors->any())
     <div class="alert alert-danger" role="alert"><ul class="mb-0 pl-3">
-        @foreach ($errors->all() as $mensaje)
+        @foreach (array_unique($errors->all()) as $mensaje)
             <li>{{ $mensaje }}</li>
         @endforeach
     </ul></div>
