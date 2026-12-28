@@ -294,6 +294,9 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
 
     Route::middleware('role:Docente')->namespace('Docente')->prefix('docente')->as('docente.')->group(function () {
         Route::get('dashboard', [HomeController::class, 'index'])->name('dashboard');
+        Route::get('calificaciones', [\App\Http\Controllers\Docente\CalificacionesController::class, 'index'])->name('calificaciones.index');
+        Route::post('calificaciones/evaluaciones', [\App\Http\Controllers\Docente\CalificacionesController::class, 'evaluacion'])->name('calificaciones.evaluaciones');
+        Route::post('calificaciones', [\App\Http\Controllers\Docente\CalificacionesController::class, 'guardar'])->name('calificaciones.guardar');
     });
 
 
