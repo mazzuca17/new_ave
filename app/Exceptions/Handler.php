@@ -3,6 +3,8 @@
 namespace App\Exceptions;
 
 use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
+use Illuminate\Support\Facades\Lang;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 class Handler extends ExceptionHandler
@@ -28,6 +30,15 @@ class Handler extends ExceptionHandler
         'token',
         'context_token',
     ];
+
+    protected function getHttpExceptionView(HttpExceptionInterface $e)
+    {
+        if (Lang::has('http.'.$e->getStatusCode())) {
+            return 'errors::pagina';
+        }
+
+        return parent::getHttpExceptionView($e);
+    }
 
     /**
      * Register the exception handling callbacks for the application.

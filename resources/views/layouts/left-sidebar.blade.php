@@ -82,6 +82,12 @@
 
                 @if ($rolEncabezado === 'Docente' && $contextoNavegacion)
                     <li class="nav-item">
+                        <a href="{{ route('docente.calificaciones.index') }}">
+                            <i class="fas fa-clipboard-list"></i>
+                            <p>Calificaciones</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a href="{{ route('docente.dashboard') }}">
                             <i class="fas fa-tachometer-alt"></i>
                             <p>Inicio docente</p>

@@ -1,0 +1,54 @@
+$(function () {
+    const tabla = $('#esquemas, #periodos').DataTable({
+        scrollX: true,
+        order: [[0, 'asc']],
+        columnDefs: [{ targets: -1, orderable: false, searchable: false }],
+        language: {
+            search: 'Buscar:',
+            lengthMenu: 'Mostrar _MENU_ registros',
+            info: 'Mostrando _START_ a _END_ de _TOTAL_ registros',
+            infoEmpty: 'Sin registros',
+            infoFiltered: '(de _MAX_ en total)',
+            emptyTable: 'Todavía no hay registros.',
+            zeroRecords: 'No se encontraron resultados.',
+            paginate: { first: 'Primera', last: 'Última', next: 'Siguiente', previous: 'Anterior' },
+            aria: { sortAscending: ': ordenar de menor a mayor', sortDescending: ': ordenar de mayor a menor' }
+        }
+    });
+
+    $('#estado').on('change', function () {
+        tabla.column(4).search(this.value ? '^' + this.value + '$' : '', true, false).draw();
+    });
+
+    const modal = $('#periodo');
+    if (!modal.length) return;
+
+    const formulario = modal.find('form')[0];
+    const crear = formulario.action;
+    const campos = formulario.elements;
+    modal.on('show.bs.modal', function (evento) {
+        const datos = evento.relatedTarget ? evento.relatedTarget.dataset : {};
+        formulario.action = datos.url || crear;
+        campos._method.disabled = !datos.id;
+        campos.periodo_id.disabled = !datos.id;
+        campos.periodo_id.value = datos.id || '';
+        $('#tituloPeriodo').text(datos.id ? 'Editar período' : 'Nuevo período');
+
+        if (this.dataset.recuperar === '1') {
+            this.dataset.recuperar = '0';
+            return;
+        }
+        modal.find('.alert').hide();
+        campos.name.value = datos.nombre || '';
+        campos.orden.value = datos.orden || '';
+        campos.start_date.value = datos.inicio || '';
+        campos.end_date.value = datos.fin || '';
+    });
+
+    if (modal[0].dataset.recuperar === '1') {
+        const boton = tabla.rows().nodes().to$().find('button[data-id]').filter(function () {
+            return this.dataset.id === campos.periodo_id.value;
+        })[0];
+        modal.modal('show', boton);
+    }
+});

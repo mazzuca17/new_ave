@@ -205,7 +205,11 @@
     </div>
 </li>
 
-@if ((int) Auth::user()->school_id === (int) $contextoNavegacion['school_id'])
+@php
+    $mostrarNiveles = (int) Auth::user()->school_id === (int) $contextoNavegacion['school_id'];
+    $administrarCalificaciones = $contextoNavegacion['role']->permissions->contains('name', \App\Services\CicloInstitucionalService::PERMISO_ADMINISTRAR);
+@endphp
+@if ($mostrarNiveles || $administrarCalificaciones)
 <li class="nav-item">
     <a data-toggle="collapse" href="#configuracion" class="collapsed" aria-expanded="false">
         <i class="fas fa-cogs"></i>
@@ -214,6 +218,7 @@
     </a>
     <div class="collapse" id="configuracion">
         <ul class="nav nav-collapse">
+            @if ($administrarCalificaciones)
             <li>
                 <a href="{{ route('school.grading_schemes.index') }}">
                     <span class="sub-item">Esquemas de calificación</span>
@@ -224,11 +229,14 @@
                     <span class="sub-item">Períodos académicos</span>
                 </a>
             </li>
+            @endif
+            @if ($mostrarNiveles)
             <li>
                 <a href="{{ route('school.educational_level.index') }}">
                     <span class="sub-item">Nivel académicos</span>
                 </a>
             </li>
+            @endif
         </ul>
     </div>
 </li>
