@@ -7,6 +7,18 @@ use Illuminate\Support\Facades\DB;
 
 class ResultadosAcademicosService
 {
+    public static function faltantes(array $escala): array
+    {
+        $conceptos = array_filter($escala['conceptos'], fn ($concepto) => !isset($concepto['aprueba']));
+        return [
+            'conceptos' => $conceptos,
+            'aprobacion' => !$escala['conceptos'] && !isset($escala['aprobacion']),
+            'decimales' => !$escala['conceptos'] && !isset($escala['decimales']),
+            'redondeo' => !$escala['conceptos'] && !isset($escala['redondeo']),
+            'pesos' => $escala['criterios'] && empty($escala['ponderaciones']),
+        ];
+    }
+
     public function calcular(Collection $alumnos, Collection $evaluaciones, Collection $notas): array
     {
         if ($evaluaciones->isEmpty()) {

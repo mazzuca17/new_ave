@@ -44,6 +44,7 @@
                                      @endphp
                                      <a href="{{ $url }}"
                                          @if (in_array($notification->type, [
+                                             \App\Notifications\CalificacionesNotification::class,
                                              \App\Notifications\AnnouncementNotification::class,
                                              \App\Notifications\ComunicadoPublicadoNotification::class,
                                              \App\Notifications\ChatMensajeNotification::class,

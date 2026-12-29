@@ -20,9 +20,9 @@ class AccesoInstitucionalService
         return $institucion;
     }
 
-    public function materias(?User $usuario = null, ?string $rol = null)
+    public function materias(?User $usuario = null, ?string $rol = null, ?int $institucion = null)
     {
-        $institucion = $this->institucion()->id;
+        $institucion = $institucion ?? $this->institucion()->id;
         $usuario = $usuario ?: auth()->user();
         $rol = $rol ?: (app(InstitutionContextService::class)->rolActivo($usuario)
             ?? optional(app(InstitutionContextService::class)->obtenerContexto($usuario)['role'] ?? null)->name);
@@ -48,9 +48,9 @@ class AccesoInstitucionalService
         return collect();
     }
 
-    public function usuarios()
+    public function usuarios(?int $institucion = null)
     {
-        $institucion = $this->institucion()->id;
+        $institucion = $institucion ?? $this->institucion()->id;
         $servicio = app(InstitutionContextService::class);
         return User::whereHas('memberships', function ($consulta) use ($institucion) {
             $consulta->where('school_id', $institucion)->where('status', 'activa');

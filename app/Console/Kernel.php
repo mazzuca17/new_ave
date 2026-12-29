@@ -15,7 +15,16 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
-        // $schedule->command('inspire')->hourly();
+        $schedule->call(function () {
+            foreach (\App\Models\Schools::cursor() as $escuela) {
+                if ($escuela->estaOperativa()) {
+                    $cierres = new \App\Services\CierresCalificacionesService(
+                        app(\App\Services\AccesoInstitucionalService::class), $escuela->id
+                    );
+                    $cierres->recordatorios();
+                }
+            }
+        })->daily();
     }
 
     /**

@@ -23,7 +23,7 @@ function iniciarCalificaciones(contextos, contexto, escala, esquemas, resultados
             if (i > indice) opciones(i);
         });
     });
-    if (!contexto) return;
+    if (!contexto || !buscar('#mensaje')) return;
 
     const celdas = Array.from(document.querySelectorAll('#planilla .valor'));
     const guardar = buscar('#guardar');
@@ -31,6 +31,27 @@ function iniciarCalificaciones(contextos, contexto, escala, esquemas, resultados
     const mensaje = buscar('#mensaje');
     const esquema = buscar('#esquema');
     let ocupado = false;
+
+    $('#cierre').on('show.bs.modal', async function (evento) {
+        if (ocupado || cambios.size) {
+            evento.preventDefault();
+            avisar(mensaje, 'Guardá los cambios antes de revisar el cierre.');
+            return;
+        }
+        const formulario = this.querySelector('form');
+        const confirmar = formulario.querySelector('button.btn-primary');
+        confirmar.disabled = true;
+        try {
+            const respuesta = await fetch(location.href, {cache: 'no-store'});
+            const pagina = new DOMParser().parseFromString(await respuesta.text(), 'text/html');
+            const revision = pagina.querySelector('#cierre form');
+            if (!respuesta.ok || !revision) throw new Error();
+            formulario.replaceChildren(...revision.childNodes);
+            $(this).modal('handleUpdate');
+        } catch {
+            confirmar.textContent = 'Actualizá la planilla para revisar el cierre';
+        }
+    });
 
     function avisar(destino, texto, error = true) {
         destino.className = texto ? 'alert alert-' + (error ? 'danger' : 'success') : '';

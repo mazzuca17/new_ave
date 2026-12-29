@@ -3,7 +3,7 @@
 @push('styles')
 <style>
     #planilla { overflow: auto; max-height: 65vh; }
-    #planilla th { background: #f5f7fd; position: sticky; left: 0; z-index: 1; }
+    #planilla th { background: #f5f5f5; position: sticky; left: 0; z-index: 1; }
     #planilla thead th { top: 0; left: auto; z-index: 2; }
     #planilla thead th:first-child { left: 0; z-index: 3; }
     #planilla th, #planilla td { min-width: 145px; padding: .25rem !important; }
@@ -70,6 +70,43 @@
                             @endif
                         </p>
                     @endif
+                    @include('school.mensajes-cierres')
+                    <div class="alert {{ $estado->cerrado ? 'alert-secondary' : ($estado->vencido && !$estado->reabierto ? 'alert-warning' : 'alert-success') }}">
+                        <strong>{{ $estado->nombre }}</strong> · Carga desde {{ $contexto->inicio_carga ?? 'el inicio' }} hasta {{ $estado->limite ?? 'el cierre manual' }}
+                        @if($estado->solicitud) · Prórroga solicitada @endif
+                    </div>
+                    @if($estado->puedeSolicitar)
+                        <form class="form-row mb-3" method="post" action="{{ route('docente.calificaciones.solicitud') }}">
+                            @csrf
+                            <input type="hidden" name="periodo" value="{{ $contexto->periodo_id }}">
+                            <input type="hidden" name="materia_ciclo" value="{{ $contexto->materia_ciclo }}">
+                            <div class="col-sm"><input class="form-control" name="motivo" placeholder="Motivo de la prórroga" aria-label="Motivo de la prórroga" maxlength="500" required></div>
+                            <div class="col-sm-auto"><button class="btn btn-primary">Solicitar prórroga</button></div>
+                        </form>
+                    @endif
+                    @if(!$estado->cerrado && ($estado->editable || $estado->vencido))
+                        <button class="btn btn-outline-primary mb-3" data-toggle="modal" data-target="#cierre">Revisar cierre</button>
+                        <div class="modal fade" id="cierre" tabindex="-1">
+                            <div class="modal-dialog modal-lg">
+                                <form class="modal-content bg-white" method="post" action="{{ route('docente.calificaciones.cierre') }}">
+                                    @csrf
+                                    <input type="hidden" name="periodo" value="{{ $contexto->periodo_id }}">
+                                    <input type="hidden" name="materia_ciclo" value="{{ $contexto->materia_ciclo }}">
+                                    <input type="hidden" name="huella" value="{{ $resumen['huella'] }}">
+                                    <div class="modal-header"><h5>{{ $contexto->materia }} · {{ $contexto->curso }} · {{ $contexto->periodo }}</h5></div>
+                                    <div class="modal-body">
+                                        @include('school.resumen-calificaciones')
+                                        <p>Al confirmar se bloquea la edición de estas calificaciones.</p>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                                        <button class="btn btn-primary" {{ $resumen['permitido'] ? '' : 'disabled' }}>Confirmar cierre</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    @endif
+                    @if($estado->editable)
                     <div class="mb-3">
                         @if($escala || $esquemas->isNotEmpty())
                             <button class="btn btn-outline-primary mb-1" data-toggle="modal" data-target="#evaluacion">Nueva evaluación</button>
@@ -253,6 +290,9 @@
                     </div>
                 </div>
             @endforeach
+            @else
+                <div class="card"><div class="card-body">@include('school.resumen-calificaciones')</div></div>
+            @endif
         @endif
     </div>
 </div>

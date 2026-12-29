@@ -83,6 +83,11 @@ class NotificacionesInstitucionalesService
         $chatsVisibles = [];
         return $consulta->latest()->get()->filter(function ($notificacion) use ($contexto, $usuario, &$chatsVisibles) {
             $datos = $notificacion->data;
+            if ($notificacion->type === \App\Notifications\CalificacionesNotification::class) {
+                return $contexto && (int) $datos['school_id'] === $contexto['school_id']
+                    && $contexto['role']->name === $datos['rol']
+                    && app(AccesoInstitucionalService::class)->materias($usuario)->contains($datos['materia_id']);
+            }
             if (isset($datos['school_id']) && in_array($notificacion->type, [
                 AnnouncementNotification::class, ComunicadoPublicadoNotification::class, ChatMensajeNotification::class,
             ], true) && (!$contexto || (int) $datos['school_id'] !== $contexto['school_id'])) { return false; }

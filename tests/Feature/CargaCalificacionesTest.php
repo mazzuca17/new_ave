@@ -71,6 +71,112 @@ class CargaCalificacionesTest extends InstitutionTestCase
         return ['alumno' => $this->alumno, 'evaluacion' => $evaluacion, 'valor' => $valor, 'version' => $version];
     }
 
+    private function cambiarRol($rol)
+    {
+        $this->rol = $rol;
+        $this->withSession($this->contexto());
+        $this->datos = $this->camposContexto() + $this->datos;
+    }
+
+    private function revision()
+    {
+        return $this->get('/docente/calificaciones?'.http_build_query($this->datos))
+            ->assertOk()->viewData('resumen')['huella'];
+    }
+
+    public function test_plazos_prorrogas_y_avisos_calificaciones(): void
+    {
+        $docente = $this->rol;
+        $colegio = $this->asignarRol('Colegio', $this->membresia);
+        $evaluacion = $this->evaluacion('Trabajo');
+        $configurar = function ($politica, $limite, $inicio = null) use ($colegio, $docente) {
+            $this->cambiarRol($colegio);
+            $this->postJson('/school/cierres/configurar', $this->datos + [
+                'politica' => $politica, 'limite_carga' => $limite, 'inicio_carga' => $inicio,
+                'permitir_pendientes' => false,
+            ])->assertRedirect();
+            $this->cambiarRol($docente);
+        };
+        $ayer = today()->subDay()->toDateString();
+        $mañana = today()->addDay()->toDateString();
+        $configurar('estricta', $mañana, $mañana);
+        $this->guardar([$this->nota($evaluacion, '7')])->assertStatus(422);
+        $servicio = app(\App\Services\CierresCalificacionesService::class);
+        $servicio->recordatorios();
+        $servicio->recordatorios();
+        $this->assertSame(1, DB::table('operaciones_calificaciones')->where('accion', 'recordatorio')->count());
+        $this->assertSame(1, DB::table('notifications')->where('type', \App\Notifications\CalificacionesNotification::class)->count());
+        $configurar('estricta', $ayer);
+        $this->guardar([$this->nota($evaluacion, '7')])->assertStatus(422);
+        $servicio->recordatorios();
+        $servicio->recordatorios();
+        $this->assertSame(1, DB::table('operaciones_calificaciones')->where('accion', 'pendiente')->count());
+        $configurar('flexible', $ayer);
+        $this->guardar([$this->nota($evaluacion, '7')])->assertOk();
+        $configurar('excepciones', $ayer);
+        foreach (['rechazo', 'aprobacion'] as $decision) {
+            $this->guardar([$this->nota($evaluacion, '8', 1)])->assertStatus(422);
+            $solicitud = $this->datos + ['motivo' => 'Ausencia'];
+            $this->postJson('/docente/calificaciones/solicitud', $solicitud)->assertRedirect();
+            $this->postJson('/docente/calificaciones/solicitud', $solicitud)->assertStatus(422);
+            $this->cambiarRol($colegio);
+            $datos = $this->datos + [
+                'solicitud_id' => DB::table('operaciones_calificaciones')->where('accion', 'solicitud')->max('id'),
+                'decision' => $decision, 'motivo' => 'Revisión', 'fecha_limite' => $mañana,
+            ];
+            $this->postJson('/school/cierres/resolver', $datos)->assertRedirect();
+            $this->postJson('/school/cierres/resolver', $datos)->assertStatus(422);
+            $this->cambiarRol($docente);
+        }
+        $this->guardar([$this->nota($evaluacion, '8', 1)])->assertOk();
+    }
+
+    public function test_periodos_simultaneos_calificaciones(): void
+    {
+        $primero = $this->datos['periodo'];
+        $periodo = (array) DB::table('academic_periods')->find($primero);
+        unset($periodo['id']);
+        $this->datos['periodo'] = DB::table('academic_periods')->insertGetId(array_merge($periodo, [
+            'name' => 'Segundo', 'orden' => 2, 'start_date' => '2026-07-01', 'end_date' => '2026-12-20',
+            'permitir_pendientes' => true,
+        ]));
+        $this->postJson('/docente/calificaciones/cierre', $this->datos + ['huella' => $this->revision()])->assertRedirect();
+        $this->postJson('/docente/calificaciones/evaluaciones', $this->datos + [
+            'esquema' => $this->esquema->id, 'nombre' => 'Trabajo', 'criterio' => 'Trabajo',
+        ])->assertStatus(422);
+        $this->datos['periodo'] = $primero;
+        $this->evaluacion('Trabajo');
+    }
+
+    public function test_cierres_y_reapertura_calificaciones(): void
+    {
+        $docente = $this->rol;
+        $colegio = $this->asignarRol('Colegio', $this->membresia);
+        $this->esquema->update(['passing_grade' => 6, 'decimales' => 1, 'redondeo' => 'truncar']);
+        $evaluacion = $this->evaluacion('Trabajo');
+        $url = '/docente/calificaciones/cierre';
+        $datos = $this->datos + ['huella' => $this->revision()];
+        $this->postJson($url, $datos)->assertStatus(422);
+        $this->guardar([$this->nota($evaluacion, '7')])->assertOk();
+        $this->postJson($url, $datos)->assertStatus(422);
+        $this->postJson($url, $this->datos + ['huella' => $this->revision()])->assertRedirect();
+        $this->guardar([$this->nota($evaluacion, '8', 1)])->assertStatus(422);
+        $this->cambiarRol($colegio);
+        $this->get('/school/cierres?'.http_build_query($this->datos))->assertOk()->assertSee('Matemática')->assertSee('<td>Prueba institucional</td>', false);
+        $this->postJson('/school/cierres/general', $this->datos)->assertRedirect();
+        $this->postJson('/school/cierres/reapertura', $this->datos)->assertStatus(422);
+        $this->postJson('/school/cierres/reapertura', $this->datos + ['motivo' => 'Rectificación'])->assertRedirect();
+        $this->postJson('/school/cierres/general', $this->datos)->assertStatus(422);
+        $this->cambiarRol($docente);
+        $this->guardar([$this->nota($evaluacion, '8', 1)])->assertOk();
+        $this->postJson($url, $this->datos + ['huella' => $this->revision()])->assertRedirect();
+        $this->cambiarRol($colegio);
+        $this->postJson('/school/cierres/general', $this->datos)->assertRedirect();
+        $versiones = DB::table('operaciones_calificaciones')->where('accion', 'cierre')->orderBy('id')->pluck('datos');
+        $this->assertCount(2, $versiones);
+        $this->assertEquals([7, 8], $versiones->map(fn ($datos) => json_decode($datos)->filas[0]->resultado->promedio)->all());
+    }
+
     public function test_planilla_atomica_y_edicion_con_control_de_version(): void
     {
         $primera = $this->evaluacion('Uno');
@@ -229,6 +335,10 @@ class CargaCalificacionesTest extends InstitutionTestCase
         $this->postJson('/docente/calificaciones', $datos)->assertOk()->assertJsonPath("$ruta.situacion", 'aprobado');
         $this->guardar([$this->nota($a, 'B', 1)])->assertOk()->assertJsonPath("$ruta.situacion", 'pendiente');
         $this->postJson('/docente/calificaciones', $datos)->assertStatus(409);
+        DB::table('academic_periods')->where('id', $this->datos['periodo'])->update([
+            'politica' => 'estricta', 'limite_carga' => today()->subDay()->toDateString(),
+        ]);
+        $this->postJson('/docente/calificaciones', $datos)->assertStatus(422);
     }
 
     public function test_aislamiento_y_conservacion_de_notas_historicas(): void
