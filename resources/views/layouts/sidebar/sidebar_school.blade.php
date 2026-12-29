@@ -225,6 +225,11 @@
                 </a>
             </li>
             <li>
+                <a href="{{ route('school.cierres.index') }}">
+                    <span class="sub-item">Plazos y cierres</span>
+                </a>
+            </li>
+            <li>
                 <a href="{{ route('school.academic_periods.index') }}">
                     <span class="sub-item">Períodos académicos</span>
                 </a>

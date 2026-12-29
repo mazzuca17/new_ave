@@ -287,6 +287,14 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
 
 
         //Rutas de períodos académicos
+        Route::group(['prefix' => 'cierres', 'middleware' => 'can:administrar institución', 'as' => 'cierres.'], function () {
+            Route::get('/', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'index'])->name('index');
+            Route::post('configurar', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'configurar'])->name('configurar');
+            Route::post('general', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'general'])->name('general');
+            Route::post('resolver', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'resolver'])->name('resolver');
+            Route::post('reapertura', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'reapertura'])->name('reapertura');
+        });
+
         Route::group(['prefix' => 'academic-periods', 'middleware' => 'can:administrar institución', 'as' => 'academic_periods.'], function () {
             Route::get('', [AcademicPeriodsController::class, 'index'])->name('index');
             Route::post('', [AcademicPeriodsController::class, 'store'])->name('store');
@@ -296,6 +304,8 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
 
     Route::middleware('role:Docente')->namespace('Docente')->prefix('docente')->as('docente.')->group(function () {
         Route::get('dashboard', [HomeController::class, 'index'])->name('dashboard');
+        Route::post('calificaciones/cierre', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'cierre'])->name('calificaciones.cierre');
+        Route::post('calificaciones/solicitud', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'solicitud'])->name('calificaciones.solicitud');
         Route::get('calificaciones', [\App\Http\Controllers\Docente\CalificacionesController::class, 'index'])->name('calificaciones.index');
         Route::post('calificaciones/evaluaciones', [\App\Http\Controllers\Docente\CalificacionesController::class, 'evaluacion'])->name('calificaciones.evaluaciones');
         Route::post('calificaciones/previsualizar', [\App\Http\Controllers\Docente\CalificacionesController::class, 'previsualizar'])->name('calificaciones.previsualizar');

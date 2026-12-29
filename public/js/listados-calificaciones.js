@@ -1,5 +1,5 @@
 $(function () {
-    const tabla = $('#esquemas, #periodos').DataTable({
+    const tabla = $('#esquemas, #periodos, #cierres').DataTable({
         scrollX: true,
         order: [[0, 'asc']],
         columnDefs: [{ targets: -1, orderable: false, searchable: false }],
@@ -16,11 +16,16 @@ $(function () {
         }
     });
 
+    $('[data-filtro-cierre]').on('change', function () {
+        const valor = $.fn.dataTable.util.escapeRegex(this.value);
+        tabla.column(this.dataset.filtroCierre).search(valor ? '^' + valor + '$' : '', true, false).draw();
+    });
+
     $('#estado').on('change', function () {
         tabla.column(4).search(this.value ? '^' + this.value + '$' : '', true, false).draw();
     });
 
-    const modal = $('#periodo');
+    const modal = $('#periodo.modal');
     if (!modal.length) return;
 
     const formulario = modal.find('form')[0];

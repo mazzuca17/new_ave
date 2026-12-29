@@ -48,7 +48,7 @@ class AcademicPeriodsController extends Controller
             $periodo = AcademicPeriods::whereIn('academic_years_id', $this->ciclos()->select('id'))
                 ->lockForUpdate()->findOrFail($periodo);
             $request->validate(['academic_years_id' => 'sometimes|required|integer|in:'.$periodo->academic_years_id]);
-            if ($periodo->calificaciones()->exists()) {
+            if ($periodo->cerrado_at || $periodo->calificaciones()->exists()) {
                 throw ValidationException::withMessages(['periodo' => 'El período tiene calificaciones y debe conservarse.']);
             }
             return $this->guardar($request, $periodo);

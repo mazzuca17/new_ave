@@ -23,7 +23,7 @@ class GradingSchemeController extends Controller
         $historicas = request()->ajax() ? collect() : $this->historicas()->get()
             ->unique(fn ($fila) => $fila->subject_academic_course_id . ':' . $fila->academic_period_id)
             ->filter(function ($fila) {
-                $fila->faltantes = $this->faltantes($fila->escala);
+                $fila->faltantes = \App\Services\ResultadosAcademicosService::faltantes($fila->escala);
                 return array_filter($fila->faltantes);
             });
         return view(request()->ajax() ? 'school.grading_schemes.registros' : 'school.grading_schemes.index', compact('esquemas', 'historicas'));
@@ -48,23 +48,15 @@ class GradingSchemeController extends Controller
             ->orderBy('evaluaciones.id');
     }
 
-    private function faltantes(array $escala): array
-    {
-        $conceptos = array_filter($escala['conceptos'], fn ($concepto) => !isset($concepto['aprueba']));
-        return [
-            'conceptos' => $conceptos,
-            'aprobacion' => !$escala['conceptos'] && !isset($escala['aprobacion']),
-            'decimales' => !$escala['conceptos'] && !isset($escala['decimales']),
-            'redondeo' => !$escala['conceptos'] && !isset($escala['redondeo']),
-            'pesos' => $escala['criterios'] && empty($escala['ponderaciones']),
-        ];
-    }
-
     public function regularizar(Request $request, int $evaluacion)
     {
         $request->validate(['motivo' => 'required|string|max:500']);
         DB::transaction(function () use ($request, $evaluacion) {
-            $referencia = $this->historicas()->findOrFail($evaluacion);
+            $referencia = $this->historicas()->lockForUpdate()->findOrFail($evaluacion);
+            $cierres = app(\App\Services\CierresCalificacionesService::class);
+            $contexto = $cierres->contextos()->where('periodo.id', $referencia->academic_period_id)
+                ->where('vinculacion.id', $referencia->subject_academic_course_id)->lockForUpdate()->first();
+            abort_if($contexto && $cierres->estado($contexto)->cerrado, 409);
             $this->esquemas()->lockForUpdate()->findOrFail($referencia->grading_scheme_id);
             $grupo = $this->historicas()
                 ->where('evaluaciones.subject_academic_course_id', $referencia->subject_academic_course_id)
@@ -74,7 +66,7 @@ class GradingSchemeController extends Controller
             $antes = $grupo->first()->escala;
             abort_unless($grupo->every(fn ($fila) => $fila->escala === $antes
                 && $fila->grading_scheme_id === $referencia->grading_scheme_id), 409);
-            $faltantes = $this->faltantes($antes);
+            $faltantes = \App\Services\ResultadosAcademicosService::faltantes($antes);
             abort_unless(array_filter($faltantes), 409);
             $escala = $antes;
             foreach ($faltantes as $clave => $pendiente) {
