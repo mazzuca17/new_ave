@@ -1,5 +1,5 @@
 $(function () {
-    const tabla = $('#esquemas, #periodos, #cierres').DataTable({
+    const tabla = $('#esquemas, #periodos, #cierres, #anuales').DataTable({
         scrollX: true,
         order: [[0, 'asc']],
         columnDefs: [{ targets: -1, orderable: false, searchable: false }],

@@ -44,6 +44,8 @@ class ResultadosAcademicosService
                 $estado = $nota->estado ?? ($valor !== null ? 'calificada' : 'pendiente');
                 $estados[] = $estado;
                 $detalle[] = [
+                    'evaluacion' => $evaluacion->id,
+                    'original' => $valor,
                     'nombre' => $evaluacion->nombre,
                     'criterio' => $evaluacion->criterio,
                     'valor' => $conceptos->get($valor)['label'] ?? $valor,
@@ -110,7 +112,7 @@ class ResultadosAcademicosService
         return $resultados;
     }
 
-    private function redondear(float $total, array $escala): string
+    public function redondear(float $total, array $escala): string
     {
         $decimales = $escala['decimales'];
         $factor = 10 ** $decimales;

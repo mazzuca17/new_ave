@@ -197,3 +197,9 @@ Detenerse únicamente ante decisiones funcionales no definidas, riesgos material
 La validación visual final del frontend estará a cargo del responsable del proyecto. Mantener obligatoriamente la identidad visual existente y proporcionar las rutas necesarias para su revisión manual.
 
 No realizar commits, pushes, merges ni cambios de rama sin autorización expresa.
+
+## Consistencia visual obligatoria para nuevos módulos
+
+Usar como referencia directa las pantallas aprobadas de esquemas de calificación, períodos, cierres y planilla docente. Reutilizar DataTables al ancho disponible, filtros, paginación, botones y badges de AVE. Mantener fondos blancos y grises y la tipografía original.
+
+Presentar consultas y formularios en modales Bootstrap sin superposición, con altura máxima del 85 % de la ventana, cuerpo desplazable y encabezados de tabla fijos. Usar filas compactas, detalle por acción y fechas dd/mm/aaaa. Mostrar nombres y versiones legibles en los historiales. Comparar ambos perfiles autenticados en escritorio al 100 % y móvil con varios registros.

@@ -37,6 +37,7 @@
 @section('content')
 <div class="content">
     <div class="page-inner">
+        <a class="btn btn-primary btn-sm float-right" href="{{ route('docente.anuales.index') }}">Resultados anuales</a>
         <h4 class="page-title mb-4">Calificaciones</h4>
         <div class="card">
             <div class="card-body">

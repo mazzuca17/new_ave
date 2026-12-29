@@ -110,7 +110,7 @@ class CierresCalificacionesService
     public function registrar($contexto, string $accion, array $datos = [])
     {
         $id = DB::table('operaciones_calificaciones')->insertGetId($datos + [
-            'school_id' => $this->institucion(), 'periodo_id' => $contexto->periodo_id,
+            'school_id' => $this->institucion(), 'periodo_id' => $contexto->periodo_id ?? null,
             'materia_ciclo' => $contexto->materia_ciclo ?? null, 'usuario_id' => auth()->id(),
             'accion' => $accion, 'created_at' => now(),
         ]);
@@ -137,8 +137,9 @@ class CierresCalificacionesService
 
     public function operaciones($contexto)
     {
-        return DB::table('operaciones_calificaciones')->where('operaciones_calificaciones.school_id', $this->institucion())
-            ->where('periodo_id', $contexto->periodo_id)->where('materia_ciclo', $contexto->materia_ciclo ?? null);
+        $consulta = DB::table('operaciones_calificaciones')->where('operaciones_calificaciones.school_id', $this->institucion())
+            ->where('periodo_id', $contexto->periodo_id ?? null)->where('materia_ciclo', $contexto->materia_ciclo ?? null);
+        return isset($contexto->periodo_id) ? $consulta : $consulta->where('ciclo_id', $contexto->ciclo_id ?? null);
     }
 
     public function estado($contexto)
@@ -226,7 +227,8 @@ class CierresCalificacionesService
         $resueltos = $total - $incompletos;
         $permitido = $contexto->permitir_pendientes || (!$reglas && !$incompletos && !$pendientes && $total);
         $huella = hash('sha256', json_encode([$filas, $evaluaciones, $planilla['notas'], $contexto]));
-        return compact('huella', 'filas', 'reglas', 'pendientes', 'incompletos', 'total', 'resueltos', 'permitido');
+        $escala = optional($evaluaciones->first())->escala;
+        return compact('huella', 'filas', 'reglas', 'pendientes', 'incompletos', 'total', 'resueltos', 'permitido', 'escala');
     }
     public function completo(array $resumen)
     {
