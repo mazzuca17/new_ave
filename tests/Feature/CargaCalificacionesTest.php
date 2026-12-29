@@ -367,4 +367,108 @@ class CargaCalificacionesTest extends InstitutionTestCase
         $rol = $this->asignarRol('Padre', $this->membresia);
         $this->withSession($this->contexto($rol))->get('/docente/calificaciones')->assertForbidden();
     }
+
+    public function test_anual_recuperacion_y_cierre(): void
+    {
+        $this->esquema->update(['passing_grade'=>6,'decimales'=>1,'redondeo'=>'truncar']);
+        $id = $this->evaluacion('Trabajo');
+        $this->guardar([$this->nota($id, '4')])->assertOk();
+        $this->postJson('/docente/calificaciones/cierre', $this->datos + ['huella'=>$this->revision()])->assertRedirect();
+        $url = '/docente/anuales';
+        $consulta = function () use (&$url) {
+            $respuesta = $this->get($url.'?'.http_build_query($this->datos))->assertOk();
+            return $this->datos + ['huella'=>$respuesta->viewData('detalle')['huella']];
+        };
+        $datos = $consulta();
+        $intento = ['clave'=>'e'.$id, 'fecha'=>today()->toDateString()];
+        $this->postJson($url.'/recuperar', $datos + ['filas'=>[$this->alumno=>$intento + ['pendiente'=>1]]])->assertRedirect();
+        $this->postJson($url.'/cierre', $datos + ['confirmar'=>1])->assertStatus(409);
+        $this->postJson($url.'/cierre', $consulta() + ['confirmar'=>1])->assertStatus(422);
+        $carga = ['filas'=>[$this->alumno=>$intento + ['valor'=>'8']]];
+        $this->postJson($url.'/recuperar', $consulta() + $carga)->assertRedirect();
+        $this->postJson($url.'/cierre', $consulta() + ['confirmar'=>1])->assertRedirect();
+        $this->postJson($url.'/recuperar', $consulta() + $carga)->assertStatus(422);
+        $this->cambiarRol($this->asignarRol('Colegio', $this->membresia));
+        $url = '/school/anuales';
+        $this->postJson('/school/cierres/reapertura', $this->datos + ['motivo' => 'Rectificación'])->assertRedirect();
+        $vigente = $this->get($url.'?'.http_build_query($this->datos))->assertOk()->viewData('detalle');
+        $this->assertTrue($vigente['cerrado']);
+        $this->assertEquals(8, $vigente['resumen']['filas'][$this->alumno]['valor']);
+        $this->postJson($url.'/reapertura', $consulta() + ['motivo'=>'Corrección'])->assertRedirect();
+        $this->postJson($url.'/cierre', $consulta() + ['confirmar' => 1])->assertStatus(422);
+        $detalle = $this->get($url.'?'.http_build_query($this->datos))->assertOk()->viewData('detalle');
+        $this->assertFalse($detalle['cerrado']);
+        $this->assertEquals(8, $detalle['historial']->firstWhere('accion','cierre_anual')->datos['filas'][$this->alumno]['valor']);
+    }
+
+    public function test_anual_criterios_y_ponderacion(): void
+    {
+        $calculo = app(\App\Services\CalculoAnualService::class);
+        $escala = ['conceptos' => [], 'aprobacion' => 6, 'decimales' => 1, 'redondeo' => 'convencional'];
+        foreach (['mayor' => 8, 'ultima' => 4, 'promedio' => 6, 'minima' => 8] as $criterio => $esperado) {
+            $this->assertEquals($esperado, $calculo->recuperar(8, 4, $escala, $criterio));
+        }
+        $this->assertEquals(6, $calculo->recuperar(4, 9, $escala, 'minima'));
+        $this->assertEquals(9, $calculo->recuperar(null, 9, $escala, 'promedio'));
+        $periodos = [['valor' => 4, 'aprueba' => false], ['valor' => 8, 'aprueba' => true]];
+        $reglas = $escala + ['metodo' => 'ponderado', 'pesos' => [1, 3], 'integradora' => true, 'porcentaje' => 20, 'exigencia' => 'ambos'];
+        $resultado = $calculo->anual($periodos, $reglas, $escala, 9, null);
+        $this->assertEquals(7.4, $resultado['valor']);
+        $this->assertSame('no_aprobado', $resultado['situacion']);
+        $this->assertSame('pendiente', $calculo->anual($periodos, $reglas, $escala, null, null)['situacion']);
+    }
+
+    public function test_anual_conceptual_y_periodo_abierto(): void
+    {
+        $this->esquema->update(['use_letter_range' => true, 'min_grade' => null, 'max_grade' => null]);
+        $this->esquema->detalles()->create(['valor' => 'B', 'label' => 'Bien', 'status' => 'activo', 'aprueba' => true]);
+        $id = $this->evaluacion('Trabajo');
+        $revision = $this->guardar([$this->nota($id, 'B')])->assertOk()->json("resultados.{$this->alumno}.revision");
+        $this->postJson('/docente/calificaciones', $this->datos + [
+            'resultado' => ['alumno' => $this->alumno, 'concepto' => 'B', 'revision' => $revision],
+        ])->assertOk();
+        $url = '/docente/anuales';
+        $consulta = function () use ($url) {
+            return $this->get($url.'?'.http_build_query($this->datos))->assertOk()->viewData('detalle');
+        };
+        $this->assertNotEmpty($consulta()['resumen']['errores']);
+        $this->postJson('/docente/calificaciones/cierre', $this->datos + ['huella' => $this->revision()])->assertRedirect();
+        $this->assertSame('pendiente', $consulta()['resumen']['filas'][$this->alumno]['situacion']);
+        $this->postJson($url.'/determinar', $this->datos + [
+            'huella' => $consulta()['huella'], 'filas' => [$this->alumno => ['concepto' => 'B']],
+        ])->assertRedirect();
+        $this->assertSame('aprobado', $consulta()['resumen']['filas'][$this->alumno]['situacion']);
+    }
+
+    public function test_anual_configuracion_y_recuperatorios_de_periodo_e_integradora(): void
+    {
+        $this->esquema->update(['passing_grade' => 6, 'decimales' => 1, 'redondeo' => 'truncar']);
+        $id = $this->evaluacion('Trabajo');
+        $this->guardar([$this->nota($id, '4')])->assertOk();
+        $this->postJson('/docente/calificaciones/cierre', $this->datos + ['huella' => $this->revision()])->assertRedirect();
+        $this->cambiarRol($this->asignarRol('Colegio', $this->membresia));
+        $url = '/school/anuales';
+        $consulta = function () use ($url) {
+            return $this->get($url.'?'.http_build_query($this->datos))->assertOk()->viewData('detalle');
+        };
+        $reglas = $consulta()['resumen']['reglas'];
+        $reglas['integradora'] = 1;
+        $reglas['criterio'] = 'ultima';
+        $reglas['inicio'] = today()->toDateString();
+        $this->postJson($url.'/configurar', $this->datos + $reglas)->assertRedirect();
+        $intento = ['clave' => 'p'.$this->datos['periodo'], 'valor' => '8'];
+        $cargar = function ($entrada) use ($url, $consulta) {
+            return $this->postJson($url.'/recuperar', $this->datos + [
+                'huella' => $consulta()['huella'], 'filas' => [$this->alumno => $entrada + ['fecha' => today()->toDateString()]],
+            ]);
+        };
+        $cargar($intento + ['fecha' => today()->subDay()->toDateString()])->assertStatus(422);
+        $cargar($intento)->assertRedirect();
+        $cargar($intento)->assertStatus(422);
+        $this->postJson($url.'/determinar', $this->datos + [
+            'huella' => $consulta()['huella'], 'filas' => [$this->alumno => ['integradora' => '4']],
+        ])->assertRedirect();
+        $cargar(['clave' => 'integradora', 'valor' => '9'])->assertRedirect();
+        $this->assertEquals(8.2, $consulta()['resumen']['filas'][$this->alumno]['valor']);
+    }
 }
