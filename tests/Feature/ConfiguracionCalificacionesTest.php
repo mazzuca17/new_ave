@@ -14,13 +14,14 @@ class ConfiguracionCalificacionesTest extends InstitutionTestCase
     private $numerico = [
         'name' => 'Escala anual', 'escala' => 'numerica', 'modalidad' => 'simple',
         'min_grade' => 0, 'max_grade' => 10, 'passing_grade' => 6,
+        'decimales' => 1, 'redondeo' => 'arriba',
     ];
 
     private $conceptual = [
         'name' => 'Desempeño', 'escala' => 'conceptual', 'modalidad' => 'ponderado',
         'valores' => [
-            ['valor' => 'S', 'label' => 'Suficiente'],
-            ['valor' => 'I', 'label' => 'Insuficiente'],
+            ['valor' => 'S', 'label' => 'Suficiente', 'aprueba' => 1],
+            ['valor' => 'I', 'label' => 'Insuficiente', 'aprueba' => 0],
         ],
         'ponderaciones' => [
             ['nombre' => 'Trabajo', 'porcentaje' => 33.33],
@@ -49,6 +50,10 @@ class ConfiguracionCalificacionesTest extends InstitutionTestCase
         $this->assertCount(2, $esquemas);
         [$numerico, $conceptual] = $esquemas;
         $this->assertEquals(6, $numerico->passing_grade);
+        $this->assertEquals(1, $numerico->decimales);
+        $this->assertSame('arriba', $numerico->redondeo);
+        $this->assertEquals(1, $conceptual->detalles->firstWhere('valor', 'S')->aprueba);
+        $this->assertEquals(0, $conceptual->detalles->firstWhere('valor', 'I')->aprueba);
         $this->assertNull($numerico->ponderaciones);
         $this->assertNull($conceptual->min_grade);
         $this->assertNull($conceptual->passing_grade);

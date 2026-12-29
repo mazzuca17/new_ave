@@ -8,6 +8,7 @@ use App\Models\Evaluacion;
 use App\Models\Grades;
 use App\Models\GradingSchemes;
 use App\Services\AccesoInstitucionalService;
+use App\Services\ResultadosAcademicosService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -41,12 +42,12 @@ class CalificacionesController extends Controller
             ->orderBy('ciclo.name')->orderBy('curso.name')->orderBy('materia.nombre')->orderBy('periodo.orden');
     }
 
-    private function contexto(Request $request)
+    private function contexto(Request $request, bool $bloquear = true)
     {
         $datos = $request->validate(['materia_ciclo' => 'required|integer', 'periodo' => 'required|integer']);
         $consulta = $this->contextos()->where('vinculacion.id', $datos['materia_ciclo'])
             ->where('periodo.id', $datos['periodo']);
-        if ($request->isMethod('post')) {
+        if ($bloquear && $request->isMethod('post')) {
             $consulta->lockForUpdate();
         }
         return $consulta->first() ?? abort(404);
@@ -78,11 +79,15 @@ class CalificacionesController extends Controller
     {
         return [
             'nombre' => $esquema->name,
+            'ponderaciones' => $esquema->ponderaciones ?? [],
+            'aprobacion' => $esquema->passing_grade,
+            'decimales' => $esquema->decimales,
+            'redondeo' => $esquema->redondeo,
             'criterios' => collect($esquema->ponderaciones)->pluck('nombre')->all(),
             'minimo' => $esquema->min_grade,
             'maximo' => $esquema->max_grade,
             'conceptos' => $esquema->use_letter_range
-                ? $esquema->detalles()->where('status', 'activo')->get(['valor', 'label'])->toArray()
+                ? $esquema->detalles()->where('status', 'activo')->get(['valor', 'label', 'aprueba'])->toArray()
                 : [],
         ];
     }
@@ -110,7 +115,8 @@ class CalificacionesController extends Controller
                     return $nota->student_id.'-'.$nota->evaluacion_id;
                 });
         }
-        return view('docente.calificaciones', compact('contextos', 'contexto', 'alumnos', 'evaluaciones', 'escala', 'esquemas', 'notas'));
+        $resultados = (new ResultadosAcademicosService())->calcular($alumnos->pluck('id'), $evaluaciones, $notas);
+        return view('docente.calificaciones', compact('resultados', 'contextos', 'contexto', 'alumnos', 'evaluaciones', 'escala', 'esquemas', 'notas'));
     }
 
     public function evaluacion(Request $request)
@@ -122,8 +128,8 @@ class CalificacionesController extends Controller
         ]);
         return DB::transaction(function () use ($datos, $request) {
             $contexto = $this->contexto($request);
-            $primera = $this->evaluaciones($contexto)->first();
             $esquema = $this->esquemas()->lockForUpdate()->findOrFail($datos['esquema']);
+            $primera = $this->evaluaciones($contexto)->lockForUpdate()->first();
             abort_if($primera && $primera->grading_scheme_id != $esquema->id, 409, 'El esquema del período ya fue definido.');
             $escala = $primera ? $primera->escala : $this->escala($esquema);
             $criterio = $datos['criterio'] ?? null;
@@ -147,20 +153,35 @@ class CalificacionesController extends Controller
 
     public function guardar(Request $request)
     {
+        if ($request->has('resultado')) {
+            return $this->guardarConcepto($request);
+        }
+        return $this->procesarNotas($request, true);
+    }
+
+    public function previsualizar(Request $request)
+    {
+        return $this->procesarNotas($request, false);
+    }
+
+    private function procesarNotas(Request $request, bool $persistir)
+    {
         $datos = $request->validate([
             'notas' => 'required|array|min:1',
             'notas.*.alumno' => 'required|integer|min:1',
             'notas.*.evaluacion' => 'required|integer|min:1',
             'notas.*.version' => 'required|integer|min:0',
-            'notas.*.valor' => 'required|string|max:255',
+            'notas.*.estado' => 'nullable|in:pendiente,ausente,no_evaluable',
+            'notas.*.valor' => 'required_without:notas.*.estado|nullable|string|max:255',
             'notas.*.observaciones' => 'nullable|string|max:255',
         ]);
-        return DB::transaction(function () use ($request, $datos) {
-            $contexto = $this->contexto($request);
+        return DB::transaction(function () use ($request, $datos, $persistir) {
+            $contexto = $this->contexto($request, $persistir);
             $alumnos = $this->alumnos($contexto)->pluck('alumno.id')->flip();
             $evaluaciones = $this->evaluaciones($contexto)->get()->keyBy('id');
             $guardadas = Grades::whereIn('evaluacion_id', $evaluaciones->keys())
-                ->whereIn('student_id', $alumnos->keys())->lockForUpdate()->get()
+                ->whereIn('student_id', $alumnos->keys())
+                ->when($persistir, fn ($consulta) => $consulta->lockForUpdate())->get()
                 ->keyBy(function ($nota) {
                     return $nota->student_id.'-'.$nota->evaluacion_id;
                 });
@@ -185,12 +206,61 @@ class CalificacionesController extends Controller
                 if (array_key_exists('observaciones', $fila)) {
                     $nota->observations = $fila['observaciones'] ?? '';
                 }
-                $this->asignarValor($nota, $evaluacion->escala, $fila['valor'], $indice);
+                $nota->estado = $fila['estado'] ?? null;
+                if ($nota->estado) {
+                    if (isset($fila['valor'])) {
+                        throw ValidationException::withMessages(["notas.$indice.valor" => 'Elegí una calificación o un estado.']);
+                    }
+                    if ($nota->estado === 'no_evaluable' && empty(trim($fila['observaciones'] ?? ''))) {
+                        throw ValidationException::withMessages(["notas.$indice.observaciones" => 'Justificá por qué la evaluación no es evaluable.']);
+                    }
+                    $nota->concepto = $nota->grade_value = null;
+                } else {
+                    $this->asignarValor($nota, $evaluacion->escala, $fila['valor'], $indice);
+                }
+                $guardadas->put($clave, $nota);
                 $nota->version = (int) $nota->version + 1;
-                $nota->save();
+                if ($persistir) {
+                    $nota->save();
+                }
                 $versiones[$clave] = $nota->version;
             }
-            return response()->json(['versiones' => $versiones]);
+            $guardadas = $guardadas->filter(fn ($nota) => $nota->academic_period_id == $contexto->periodo_id
+                && $nota->academic_year_course_materia_id == $contexto->materia_ciclo);
+            $resultados = (new ResultadosAcademicosService())->calcular($alumnos->keys(), $evaluaciones, $guardadas);
+            return response()->json($persistir ? compact('versiones', 'resultados') : compact('resultados'));
+        });
+    }
+
+    private function guardarConcepto(Request $request)
+    {
+        $datos = $request->validate([
+            'resultado.alumno' => 'required|integer|min:1',
+            'resultado.concepto' => 'required|string|max:255',
+            'resultado.revision' => 'required|string|size:64',
+        ])['resultado'];
+
+        return DB::transaction(function () use ($request, $datos) {
+            $contexto = $this->contexto($request);
+            $alumno = $datos['alumno'];
+            abort_unless($this->alumnos($contexto)->where('alumno.id', $alumno)->exists(), 403);
+            $evaluaciones = $this->evaluaciones($contexto)->get();
+            $primera = $evaluaciones->first();
+            abort_unless($primera && in_array($datos['concepto'], array_column($primera->escala['conceptos'], 'valor'), true), 422);
+            $notas = Grades::whereIn('evaluacion_id', $evaluaciones->pluck('id'))
+                ->where('student_id', $alumno)->where('academic_period_id', $contexto->periodo_id)
+                ->where('academic_year_course_materia_id', $contexto->materia_ciclo)
+                ->lockForUpdate()->get()->keyBy(fn ($nota) => $alumno.'-'.$nota->evaluacion_id);
+
+            $servicio = new ResultadosAcademicosService();
+            $resultado = $servicio->calcular(collect([$alumno]), $evaluaciones, $notas)[$alumno];
+            abort_unless($resultado['completo'] && $resultado['revision'] === $datos['revision'], 409,
+                'Las calificaciones cambiaron o están incompletas. Revisá la planilla.');
+            DB::table('resultados_conceptuales')->updateOrInsert(
+                ['evaluacion_id' => $primera->id, 'student_id' => $alumno],
+                ['concepto' => $datos['concepto'], 'revision' => $datos['revision']]
+            );
+            return response()->json(['resultados' => $servicio->calcular(collect([$alumno]), $evaluaciones, $notas)]);
         });
     }
 

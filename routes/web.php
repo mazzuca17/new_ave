@@ -275,6 +275,8 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
         Route::group(['prefix' => 'grading_schemes', 'middleware' => 'can:administrar institución', 'as' => 'grading_schemes.'], function () {
             Route::get('', [GradingSchemeController::class, 'index'])->name('index');
             Route::get('create', [GradingSchemeController::class, 'create'])->name('create');
+            Route::post('{evaluacion}/regularizar', [GradingSchemeController::class, 'regularizar'])
+                ->whereNumber('evaluacion')->name('regularizar');
             Route::post('', [GradingSchemeController::class, 'store'])->name('store');
             Route::get('{grading_scheme}', [GradingSchemeController::class, 'show'])->whereNumber('grading_scheme')->name('show');
             Route::get('{grading_scheme}/edit', [GradingSchemeController::class, 'edit'])->name('edit');
@@ -296,6 +298,7 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
         Route::get('dashboard', [HomeController::class, 'index'])->name('dashboard');
         Route::get('calificaciones', [\App\Http\Controllers\Docente\CalificacionesController::class, 'index'])->name('calificaciones.index');
         Route::post('calificaciones/evaluaciones', [\App\Http\Controllers\Docente\CalificacionesController::class, 'evaluacion'])->name('calificaciones.evaluaciones');
+        Route::post('calificaciones/previsualizar', [\App\Http\Controllers\Docente\CalificacionesController::class, 'previsualizar'])->name('calificaciones.previsualizar');
         Route::post('calificaciones', [\App\Http\Controllers\Docente\CalificacionesController::class, 'guardar'])->name('calificaciones.guardar');
     });
 

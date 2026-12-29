@@ -54,10 +54,10 @@ class CargaCalificacionesTest extends InstitutionTestCase
         $this->esquema->save();
     }
 
-    private function evaluacion($nombre)
+    private function evaluacion($nombre, $criterio = 'Trabajo')
     {
         return $this->postJson('/docente/calificaciones/evaluaciones', $this->datos + [
-            'esquema' => $this->esquema->id, 'nombre' => $nombre, 'criterio' => 'Trabajo',
+            'esquema' => $this->esquema->id, 'nombre' => $nombre, 'criterio' => $criterio,
         ])->assertCreated()->json('id');
     }
 
@@ -101,6 +101,134 @@ class CargaCalificacionesTest extends InstitutionTestCase
         $this->guardar([$this->nota($id, '8')])->assertStatus(422);
         $this->guardar([$this->nota($id, 'B')])->assertOk();
         $this->assertDatabaseHas('grades', ['evaluacion_id' => $id, 'concepto' => 'B', 'grade_value' => null]);
+    }
+
+    public function test_previsualizacion_sin_persistencia(): void
+    {
+        $this->esquema->update(['passing_grade' => 7, 'ponderaciones' => [
+            ['nombre' => 'Trabajo', 'porcentaje' => 40], ['nombre' => 'Examen', 'porcentaje' => 60],
+        ]]);
+        $a = $this->evaluacion('Uno');
+        $b = $this->evaluacion('Dos', 'Examen');
+        $this->guardar([$this->nota($a, '8')])->assertOk();
+        $notas = [$this->nota($a, '7', 1), $this->nota($b, '9')];
+        $vista = fn ($filas) => $this->postJson('/docente/calificaciones/previsualizar', $this->datos + ['notas' => $filas]);
+        $ruta = "resultados.{$this->alumno}";
+        $previa = $vista($notas)->assertOk()->assertJsonPath("$ruta.criterios.0.aporte", 2.8)
+            ->assertJsonPath("$ruta.situacion", 'aprobado');
+        $this->assertArrayNotHasKey('versiones', $previa->json());
+        $vista([$this->nota($a, '8')])->assertStatus(409);
+        $vista([$this->nota($b, null) + ['estado' => 'no_evaluable']])->assertStatus(422);
+        $vista([array_replace($notas[0], ['alumno' => $this->alumno + 1])])->assertForbidden();
+        $this->assertDatabaseHas('grades', ['evaluacion_id' => $a, 'grade_value' => 8, 'version' => 1]);
+        $this->assertDatabaseMissing('grades', ['evaluacion_id' => $b]);
+        $this->assertSame($previa->json('resultados'), $this->guardar($notas)->assertOk()->json('resultados'));
+    }
+
+    public function test_promedio_simple_y_estados(): void
+    {
+        $this->esquema->update(['modalidad' => 'simple', 'ponderaciones' => null, 'passing_grade' => 6]);
+        $a = $this->evaluacion('Uno', null);
+        $b = $this->evaluacion('Dos', null);
+        $ruta = "resultados.{$this->alumno}";
+        $this->guardar([$this->nota($a, '0')])->assertOk()
+            ->assertJsonPath("$ruta.promedio", '0.00')->assertJsonPath("$ruta.situacion", 'pendiente');
+        $this->guardar([$this->nota($b, '5.01')])->assertOk()
+            ->assertJsonPath("$ruta.promedio", '2.51')->assertJsonPath("$ruta.situacion", 'no_aprobado');
+        $this->guardar([$this->nota($b, null, 1) + ['estado' => 'no_evaluable']])->assertStatus(422);
+        foreach (['ausente', 'no_evaluable', 'pendiente'] as $indice => $estado) {
+            $datos = ['estado' => $estado, 'observaciones' => 'Justificación'];
+            $this->guardar([$this->nota($a, null, $indice + 1) + $datos, $this->nota($b, null, $indice + 1) + $datos])
+                ->assertOk()->assertJsonPath("$ruta.situacion", $estado)->assertJsonPath("$ruta.promedio", null);
+        }
+    }
+
+    public function test_ponderacion_y_esquema_fijado(): void
+    {
+        $this->esquema->update(['passing_grade' => 6, 'decimales' => 1, 'redondeo' => 'truncar',
+            'ponderaciones' => [['nombre' => 'Trabajo', 'porcentaje' => 40], ['nombre' => 'Examen', 'porcentaje' => 60]]]);
+        $a = $this->evaluacion('Uno');
+        $this->esquema->update(['passing_grade' => 9, 'decimales' => 0, 'redondeo' => 'arriba', 'ponderaciones' => null]);
+        $b = $this->evaluacion('Dos');
+        $c = $this->evaluacion('Tres', 'Examen');
+        $ruta = "resultados.{$this->alumno}";
+        $this->guardar([$this->nota($a, '10')])->assertOk()->assertJsonPath("$ruta.promedio", null);
+        $this->guardar([$this->nota($c, '7.12')])->assertOk()
+            ->assertJsonPath("$ruta.promedio", '8.2')->assertJsonPath("$ruta.situacion", 'pendiente');
+        $this->guardar([$this->nota($b, '0')])->assertOk()
+            ->assertJsonPath("$ruta.promedio", '6.2')->assertJsonPath("$ruta.situacion", 'aprobado');
+    }
+
+    public static function reglasHistoricas(): array
+    {
+        return [[null], [false]];
+    }
+
+    /** @dataProvider reglasHistoricas */
+    public function test_regularizacion_historica_con_auditoria(?bool $previa): void
+    {
+        $this->esquema->update(['use_letter_range' => true, 'min_grade' => null, 'max_grade' => null]);
+        foreach (['L' => 'Logro destacado', 'P' => 'En proceso'] as $valor => $label) {
+            $this->esquema->detalles()->create(['valor' => $valor, 'label' => $label, 'status' => 'activo', 'aprueba' => $valor === 'P' ? $previa : null]);
+        }
+        $a = $this->evaluacion('Uno');
+        $evaluacion = \App\Models\Evaluacion::findOrFail($a);
+        $antes = $evaluacion->escala;
+        unset($antes['conceptos'][0]['aprueba']);
+        $evaluacion->escala = $antes;
+        $evaluacion->save();
+        $ruta = "resultados.{$this->alumno}";
+        $revision = $this->guardar([$this->nota($a, 'L')])->assertOk()->json("$ruta.revision");
+        $this->postJson('/docente/calificaciones', $this->datos + [
+            'resultado' => ['alumno' => $this->alumno, 'concepto' => 'L', 'revision' => $revision],
+        ])->assertOk()->assertJsonPath("$ruta.situacion", 'pendiente');
+        $url = route('school.grading_schemes.regularizar', $a);
+        $datos = $this->camposContexto() + ['motivo' => 'QA', 'conceptos' => [1, 0]];
+        $this->postJson($url, $datos)->assertForbidden();
+        app(\Spatie\Permission\PermissionRegistrar::class)->setPermissionsTeamId(0);
+        $colegio = $this->asignarRol('Colegio', $this->membresia);
+        $this->withSession($this->contexto($colegio));
+        $datos['context_role_id'] = $colegio->id;
+        $this->get('/school/grading_schemes')->assertOk()->assertSee('Logro destacado');
+        if ($previa !== null) {
+            $datos['conceptos'][1] = 1;
+            $this->postJson($url, $datos)->assertStatus(422);
+            unset($datos['conceptos'][1]);
+        }
+        $this->postJson($url, $datos)->assertRedirect();
+        $this->postJson($url, $datos)->assertStatus(409);
+        $this->assertDatabaseHas('regularizaciones_escalas', ['motivo' => 'QA', 'user_id' => $this->usuario->id]);
+        $auditoria = DB::table('regularizaciones_escalas')
+            ->where('subject_academic_course_id', $evaluacion->subject_academic_course_id)
+            ->where('academic_period_id', $evaluacion->academic_period_id)->get();
+        $this->assertCount(1, $auditoria);
+        $this->assertSame($antes, json_decode($auditoria->first()->antes, true));
+        $this->assertSame($evaluacion->fresh()->escala, json_decode($auditoria->first()->despues, true));
+        $this->assertSame([true, $previa === null ? false : $antes['conceptos'][1]['aprueba']],
+            array_column($evaluacion->fresh()->escala['conceptos'], 'aprueba'));
+        $this->withSession($this->contexto());
+        foreach (['L' => 'aprobado', 'P' => 'no_aprobado'] as $concepto => $situacion) {
+            $this->postJson('/docente/calificaciones', $this->datos + [
+                'resultado' => ['alumno' => $this->alumno, 'concepto' => $concepto, 'revision' => $revision],
+            ])->assertOk()->assertJsonPath("$ruta.situacion", $situacion);
+        }
+    }
+
+    public function test_determinacion_conceptual_y_revision(): void
+    {
+        $this->esquema->update(['use_letter_range' => true, 'min_grade' => null, 'max_grade' => null]);
+        $this->esquema->detalles()->create(['valor' => 'B', 'label' => 'Bien', 'status' => 'activo', 'aprueba' => true]);
+        $a = $this->evaluacion('Uno');
+        $ruta = "resultados.{$this->alumno}";
+        $revision = $this->guardar([$this->nota($a, 'B')])->assertOk()
+            ->assertJsonPath("$ruta.promedio", null)->assertJsonPath("$ruta.situacion", 'pendiente')->json("$ruta.revision");
+        $datos = $this->datos + ['resultado' => ['alumno' => $this->alumno, 'concepto' => 'B', 'revision' => $revision]];
+        $this->postJson('/docente/calificaciones', $datos)->assertOk()->assertJsonPath("$ruta.situacion", 'aprobado');
+        $this->postJson('/docente/calificaciones/previsualizar', $this->datos + ['notas' => [$this->nota($a, 'B', 1)]])
+            ->assertOk()->assertJsonPath("$ruta.situacion", 'pendiente')->assertJsonPath("$ruta.concepto", null);
+        $this->postJson('/docente/calificaciones', $datos)->assertOk()->assertJsonPath("$ruta.situacion", 'aprobado');
+        $this->guardar([$this->nota($a, 'B', 1)])->assertOk()->assertJsonPath("$ruta.situacion", 'pendiente');
+        $this->postJson('/docente/calificaciones', $datos)->assertStatus(409);
     }
 
     public function test_aislamiento_y_conservacion_de_notas_historicas(): void

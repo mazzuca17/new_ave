@@ -31,6 +31,56 @@
                 </table>
             </div>
         </div>
+        @foreach($historicas as $fila)
+            @php($escala = $fila->escala)
+            <form class="card p-3" method="post" action="{{ route('school.grading_schemes.regularizar', $fila->id) }}">
+                @csrf
+                @include('invitaciones.contexto')
+                <h4>Reglas históricas pendientes - {{ $escala['nombre'] }}</h4>
+                <p>{{ $fila->materia }} · {{ $fila->curso }} · {{ $fila->ciclo }} · {{ $fila->periodo }}</p>
+                @foreach($fila->faltantes['conceptos'] as $indice => $concepto)
+                    <label>{{ $concepto['valor'] }} · {{ $concepto['label'] }}
+                        <select class="form-control" name="conceptos[{{ $indice }}]" required>
+                            <option value="">Seleccioná una situación</option>
+                            <option value="1">Aprobado</option>
+                            <option value="0">No aprobado</option>
+                        </select>
+                    </label>
+                @endforeach
+                @if($fila->faltantes['aprobacion'])
+                    <label>Nota de aprobación
+                        <input class="form-control" name="aprobacion" type="number" step="0.01" min="{{ $escala['minimo'] }}" max="{{ $escala['maximo'] }}" required>
+                    </label>
+                @endif
+                @if($fila->faltantes['decimales'])
+                    <label>Decimales del promedio
+                        <input class="form-control" name="decimales" type="number" min="0" max="2" required>
+                    </label>
+                @endif
+                @if($fila->faltantes['redondeo'])
+                    <label>Redondeo
+                        <select class="form-control" name="redondeo" required>
+                            <option value="">Seleccioná un método</option>
+                            @foreach(['convencional' => 'Convencional', 'truncar' => 'Truncar', 'arriba' => 'Hacia arriba', 'abajo' => 'Hacia abajo'] as $metodo => $nombre)
+                                <option value="{{ $metodo }}">{{ $nombre }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                @endif
+                @if($fila->faltantes['pesos'])
+                    @foreach($escala['criterios'] as $indice => $criterio)
+                        <label>{{ $criterio }} (%)
+                            <input type="hidden" name="ponderaciones[{{ $indice }}][nombre]" value="{{ $criterio }}">
+                            <input class="form-control" name="ponderaciones[{{ $indice }}][porcentaje]" type="number" step="0.01" min="0.01" max="100" required>
+                        </label>
+                    @endforeach
+                @endif
+                <label>Motivo y fuente de las reglas históricas
+                    <textarea class="form-control" name="motivo" maxlength="500" required></textarea>
+                </label>
+                <button class="btn btn-primary" type="submit">Registrar reglas históricas</button>
+            </form>
+        @endforeach
     </div>
 </div>
 <div class="modal fade" id="modalEsquema" tabindex="-1" role="dialog" aria-labelledby="tituloEsquema" aria-hidden="true">
