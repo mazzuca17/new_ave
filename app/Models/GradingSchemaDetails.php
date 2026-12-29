@@ -10,5 +10,5 @@ class GradingSchemaDetails extends Model
     use HasFactory;
 
     protected $table = 'grading_schema_details';
-    protected $fillable = ['valor', 'label', 'status'];
+    protected $fillable = ['valor', 'label', 'aprueba', 'status'];
 }

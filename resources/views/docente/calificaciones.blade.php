@@ -6,11 +6,29 @@
     #planilla th { background: #f5f7fd; position: sticky; left: 0; z-index: 1; }
     #planilla thead th { top: 0; left: auto; z-index: 2; }
     #planilla thead th:first-child { left: 0; z-index: 3; }
-    #planilla th, #planilla td { min-width: 145px; padding: .5rem !important; }
-    #planilla input.modificada { background: #fff3cd; }
-    #planilla input.is-invalid { background-color: #f8d7da; }
-    #planilla input.seleccionada { outline: 2px solid #1572e8; }
+    #planilla th, #planilla td { min-width: 145px; padding: .25rem !important; }
+    #planilla .modificada { background: #fff3cd; }
+    #planilla .is-invalid { background-color: #f8d7da; }
+    #planilla .seleccionada { outline: 2px solid #1572e8; }
+    #planilla .table tbody td, #planilla .table tbody th { height: 42px; vertical-align: middle; }
+    #planilla .table thead th { height: auto; }
+    #planilla .btn { padding: .2rem .5rem; }
+    #planilla .form-control { height: 32px; padding: .2rem .35rem; font-size: 14px; }
+    #planilla .estado, #planilla .valor { flex-shrink: 0; }
+    #planilla .estado { width: 122px; }
+    #planilla .modificada .form-control:not(.is-invalid) { background-color: #fff3cd; }
+    #planilla .valor { width: 68px; }
+    #planilla select.valor { width: 150px; }
+    #planilla .justificacion { margin-top: .25rem; }
+    #planilla .promedio { font-weight: 600; }
+    #resumen .badge { margin: .2rem .35rem .2rem 0; padding: .45rem .65rem; }
+    #detalle .table td, #detalle .table th { height: auto; padding: .55rem !important; }
+    #detalle .modal-body { max-height: 75vh; overflow-y: auto; }
     @media (max-width: 576px) {
+        #planilla td .d-flex:has(select.valor) { flex-direction: column; gap: .2rem; }
+        #planilla select.valor { width: 185px; }
+        #detalle .table td, #detalle .table th { font-size: 13px; padding: .3rem .2rem !important; overflow-wrap: normal; }
+        #detalle .table td:first-child { overflow-wrap: anywhere; }
         #planilla th:first-child { min-width: 112px; max-width: 112px; overflow-wrap: anywhere; }
     }
 </style>
@@ -70,28 +88,100 @@
                         <p>Creá la primera evaluación para definir el esquema del período.</p>
                     @else
                         <p class="text-muted">Usá las flechas, Tab o Enter para moverte. Seleccioná un rango con Mayús y las flechas para copiarlo. Pegá desde Excel en la primera celda. Amarillo indica cambios y rojo indica errores.</p>
+                        @php($situaciones = ['aprobado' => 'Aprobado', 'no_aprobado' => 'No aprobado', 'pendiente' => 'Pendiente de calificación', 'ausente' => 'Ausente', 'no_evaluable' => 'No evaluable'])
+                        <p class="text-muted">Escribí la nota o elegí un concepto. Para cambiar el estado usá el selector. Con F2 pasás al selector de estado.</p>
+                        <div class="d-flex flex-wrap align-items-center mb-3">
+                            <div id="resumen" class="mr-auto" aria-live="polite"></div>
+                            <label class="mb-0">Situación
+                                <select id="filtro-situacion" class="form-control">
+                                    <option value="">Todas</option>
+                                    @foreach($situaciones as $clave => $nombre)
+                                        <option value="{{ $clave }}">{{ $nombre }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                        </div>
                         <div id="planilla">
                             <table class="table table-bordered">
                                 <thead><tr><th>Alumno</th>
                                     @foreach($evaluaciones as $evaluacion)
                                         <th>{{ $evaluacion->nombre }} <small class="d-block">{{ $evaluacion->criterio }}</small></th>
                                     @endforeach
+                                    <th>{{ $escala['conceptos'] ? 'Concepto resultante' : 'Promedio' }}</th>
+                                    <th>Situación</th>
                                 </tr></thead>
                                 <tbody>
                                     @foreach($alumnos as $alumno)
-                                        <tr><th scope="row">{{ $alumno->nombre }}</th>
+                                        <tr data-alumno="{{ $alumno->id }}"><th scope="row">{{ $alumno->nombre }}</th>
                                             @foreach($evaluaciones as $evaluacion)
                                                 @php($nota = $notas->get($alumno->id.'-'.$evaluacion->id))
-                                                <td><input class="form-control" aria-label="{{ $alumno->nombre }} · {{ $evaluacion->nombre }}"
-                                                    data-alumno="{{ $alumno->id }}" data-evaluacion="{{ $evaluacion->id }}"
-                                                    data-version="{{ $nota->version ?? 0 }}" data-observaciones="{{ $nota->observations ?? '' }}"
-                                                    value="{{ $nota->concepto ?? $nota->grade_value ?? '' }}" autocomplete="off"
-                                                    inputmode="{{ $escala['conceptos'] ? 'text' : 'decimal' }}"></td>
+                                                <td>
+                                                    <div class="d-flex">
+                                                        <select class="estado form-control mr-1" aria-label="Estado · {{ $alumno->nombre }} · {{ $evaluacion->nombre }}">
+                                                            <option value="">Calificada</option>
+                                                            <option value="pendiente">Pendiente</option>
+                                                            <option value="ausente">Ausente</option>
+                                                            <option value="no_evaluable">No evaluable</option>
+                                                        </select>
+                                                        @php($atributo = $alumno->nombre.' · '.$evaluacion->nombre)
+                                                        @if($escala['conceptos'])
+                                                            <select
+                                                        @else
+                                                            <input inputmode="decimal" autocomplete="off"
+                                                        @endif
+                                                            class="valor form-control" aria-label="{{ $atributo }}"
+                                                            data-alumno="{{ $alumno->id }}" data-evaluacion="{{ $evaluacion->id }}"
+                                                            data-version="{{ $nota->version ?? 0 }}" data-observaciones="{{ $nota->observations ?? '' }}"
+                                                            data-estado="{{ $nota->estado ?? (isset($nota->concepto) || isset($nota->grade_value) ? '' : 'pendiente') }}"
+                                                            data-valor="{{ $nota->concepto ?? $nota->grade_value ?? '' }}"
+                                                        @if($escala['conceptos'])
+                                                            >
+                                                                <option value="">Elegí</option>
+                                                                @foreach($escala['conceptos'] as $concepto)
+                                                                    <option value="{{ $concepto['valor'] }}">{{ $concepto['valor'] }} · {{ $concepto['label'] }}</option>
+                                                                @endforeach
+                                                            </select>
+                                                        @else
+                                                            >
+                                                        @endif
+                                                    </div>
+                                                    <input class="justificacion form-control" maxlength="255" placeholder="Justificación obligatoria" aria-label="Justificación · {{ $atributo }}" hidden>
+                                                </td>
                                             @endforeach
+                                            <td class="promedio"></td>
+                                            <td><span class="badge"></span>
+                                                <button type="button" class="btn btn-sm btn-outline-primary ml-1" data-detalle>Detalle</button>
+                                            </td>
                                         </tr>
                                     @endforeach
                                 </tbody>
                             </table>
+                        </div>
+                        <div class="modal fade" id="detalle" tabindex="-1" aria-labelledby="titulo-detalle">
+                            <div class="modal-dialog modal-lg">
+                                <form class="modal-content">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title" id="titulo-detalle"></h5>
+                                        <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">×</button>
+                                    </div>
+                                    <div class="modal-body">
+                                        <div role="alert"></div>
+                                        <div id="desglose"></div>
+                                        @if($escala['conceptos'])
+                                            <div id="determinacion">
+                                                <label for="concepto-resultante">Concepto resultante</label>
+                                                <select class="form-control mb-3" id="concepto-resultante" required>
+                                                    <option value="">Seleccioná un concepto</option>
+                                                    @foreach($escala['conceptos'] as $concepto)
+                                                        <option value="{{ $concepto['valor'] }}">{{ $concepto['label'] }}</option>
+                                                    @endforeach
+                                                </select>
+                                                <button class="btn btn-primary">Guardar concepto</button>
+                                            </div>
+                                        @endif
+                                    </div>
+                                </form>
+                            </div>
                         </div>
                     @endif
                 </div>
@@ -133,6 +223,13 @@
                                     <select id="actividad" class="form-control mb-3">
                                         @foreach($evaluaciones as $evaluacion)<option value="{{ $evaluacion->id }}">{{ $evaluacion->nombre }}</option>@endforeach
                                     </select>
+                                    <label for="estado">Estado</label>
+                                    <select id="estado" class="form-control mb-3">
+                                        <option value="">Calificada</option>
+                                        <option value="pendiente">Pendiente de calificación</option>
+                                        <option value="ausente">Ausente</option>
+                                        <option value="no_evaluable">No evaluable</option>
+                                    </select>
                                     <label for="valor">Calificación</label>
                                     @if($escala['conceptos'])
                                         <select id="valor" class="form-control mb-3" required>
@@ -144,7 +241,7 @@
                                     @else
                                         <input id="valor" class="form-control mb-3" inputmode="decimal" required>
                                     @endif
-                                    <label for="observaciones">Observaciones</label>
+                                    <label for="observaciones">Observaciones o justificación para no evaluable</label>
                                     <textarea id="observaciones" class="form-control" maxlength="255"></textarea>
                                 @endif
                             </div>
@@ -162,10 +259,11 @@
 @endsection
 
 @push('scripts')
-<script src="{{ asset('js/calificaciones.js') }}"></script>
+<script src="{{ asset('js/calificaciones.js') }}?v={{ filemtime(public_path('js/calificaciones.js')) }}"></script>
 <script>
-    iniciarCalificaciones(@json($contextos), @json($contexto), @json($escala), @json($esquemas), {
+    iniciarCalificaciones(@json($contextos), @json($contexto), @json($escala), @json($esquemas), @json($resultados), @json($situaciones ?? []), {
         guardar: @json(route('docente.calificaciones.guardar')),
+        previsualizar: @json(route('docente.calificaciones.previsualizar')),
         evaluacion: @json(route('docente.calificaciones.evaluaciones')),
         token: @json(csrf_token())
     });

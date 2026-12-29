@@ -23,7 +23,8 @@ function configurarEsquema(formulario) {
             const fila = seccion.querySelector('[data-fila]').cloneNode(true);
             fila.querySelectorAll('input').forEach(entrada => {
                 entrada.name = entrada.name.replace(/\[\d+\]/, '[' + indice + ']');
-                entrada.value = '';
+                if (entrada.type === 'checkbox') entrada.checked = false;
+                else if (entrada.type !== 'hidden') entrada.value = '';
             });
             indice++;
             agregar.before(fila);

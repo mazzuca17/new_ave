@@ -11,7 +11,7 @@ class GradingSchemes extends Model
 
     protected $fillable = [
         'name', 'use_letter_range', 'min_grade', 'max_grade', 'passing_grade',
-        'modalidad', 'ponderaciones', 'activo',
+        'decimales', 'redondeo', 'modalidad', 'ponderaciones', 'activo',
     ];
 
     protected $casts = ['activo' => 'boolean', 'use_letter_range' => 'boolean', 'ponderaciones' => 'array'];
