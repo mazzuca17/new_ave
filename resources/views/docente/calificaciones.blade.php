@@ -313,6 +313,9 @@
 @endsection
 
 @push('scripts')
+@if($contexto)
+<script src="{{ asset('js/listados-calificaciones.js') }}?v={{ filemtime(public_path('js/listados-calificaciones.js')) }}"></script>
+@endif
 <script src="{{ asset('js/calificaciones.js') }}?v={{ filemtime(public_path('js/calificaciones.js')) }}"></script>
 <script>
     iniciarCalificaciones(@json($contextos), @json($contexto), @json($escala), @json($esquemas), @json($resultados), @json($situaciones ?? []), {

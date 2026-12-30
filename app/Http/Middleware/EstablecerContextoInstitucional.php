@@ -75,7 +75,7 @@ class EstablecerContextoInstitucional
             'school.cierres.*', 'school.grading_schemes.*', 'school.academic_periods.*',
             'school.ciclos.*', 'school.materias.*', 'school.events.*', 'school.dashboard',
             'school.invitaciones.*', 'school.responsabilidades.*', 'school.perfiles.*',
-            'forums.*', 'mensajes.*', 'comunicados.*', 'chat.*', 'notifications.*', 'docente.*', 'adjuntos.*')
+            'forums.*', 'mensajes.*', 'comunicados.*', 'chat.*', 'notifications.*', 'docente.*', 'adjuntos.*', 'consultas.*')
             || $request->is('school/api/cursos', 'school/api/materias', 'school/api/eventos/*');
         if (!$gestionFamiliar && !$moduloAislado && (int) $usuario->school_id !== (int) $contexto['school_id']) {
             abort(403, 'El modulo actual todavia no admite una institucion distinta de la pertenencia legacy.');

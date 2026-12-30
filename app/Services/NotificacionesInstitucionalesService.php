@@ -84,6 +84,11 @@ class NotificacionesInstitucionalesService
         return $consulta->latest()->get()->filter(function ($notificacion) use ($contexto, $usuario, &$chatsVisibles) {
             $datos = $notificacion->data;
             if ($notificacion->type === \App\Notifications\CalificacionesNotification::class) {
+                if (isset($datos['publicacion'])) {
+                    return $contexto && (int) $datos['school_id'] === $contexto['school_id']
+                        && $contexto['role']->name === $datos['rol']
+                        && app(ConsultasCalificacionesService::class)->avisoVigente($usuario, $datos);
+                }
                 return $contexto && (int) $datos['school_id'] === $contexto['school_id']
                     && $contexto['role']->name === $datos['rol']
                     && app(AccesoInstitucionalService::class)->materias($usuario)->contains($datos['materia_id']);

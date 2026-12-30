@@ -6,7 +6,7 @@
         @if(!$resumen['permitido']) La política institucional impide el cierre. @endif
     </div>
 @endif
-<div class="table-responsive">
+<div>
     @php
         $situacionesResumen = [
             'aprobado' => ['success', 'Aprobado'],
@@ -16,7 +16,7 @@
             'no_evaluable' => ['info', 'No evaluable'],
         ];
     @endphp
-    <table class="table bg-white">
+    <table class="table bg-white resumen-calificaciones" style="width:100%">
         <thead><tr><th>Alumno</th><th>Resultado</th><th>Situación</th></tr></thead>
         <tbody>
         @foreach($resumen['filas'] as $alumno)
