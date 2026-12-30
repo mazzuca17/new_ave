@@ -290,6 +290,7 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
         Route::prefix('anuales')->as('anuales.')->middleware('can:administrar institución')->group(function () {
             $controlador = \App\Http\Controllers\Schools\ResultadosAnualesController::class;
             Route::get('/', [$controlador, 'index'])->name('index');
+            Route::get('exportar', [$controlador, 'exportar'])->name('exportar');
             Route::post('recuperar', [$controlador, 'recuperar'])->name('recuperar');
             Route::post('determinar', [$controlador, 'determinar'])->name('determinar');
             Route::post('cierre', [$controlador, 'cierre'])->name('cierre');
@@ -298,6 +299,7 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
         });
         Route::group(['prefix' => 'cierres', 'middleware' => 'can:administrar institución', 'as' => 'cierres.'], function () {
             Route::get('/', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'index'])->name('index');
+            Route::get('exportar', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'exportar'])->name('exportar');
             Route::post('configurar', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'configurar'])->name('configurar');
             Route::post('general', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'general'])->name('general');
             Route::post('resolver', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'resolver'])->name('resolver');
@@ -316,6 +318,7 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
         Route::prefix('anuales')->as('anuales.')->group(function () {
             $controlador = \App\Http\Controllers\Schools\ResultadosAnualesController::class;
             Route::get('/', [$controlador, 'index'])->name('index');
+            Route::get('exportar', [$controlador, 'exportar'])->name('exportar');
             Route::post('recuperar', [$controlador, 'recuperar'])->name('recuperar');
             Route::post('determinar', [$controlador, 'determinar'])->name('determinar');
             Route::post('cierre', [$controlador, 'cierre'])->name('cierre');
@@ -323,6 +326,8 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
         Route::post('calificaciones/cierre', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'cierre'])->name('calificaciones.cierre');
         Route::post('calificaciones/solicitud', [\App\Http\Controllers\Schools\CierresCalificacionesController::class, 'solicitud'])->name('calificaciones.solicitud');
         Route::get('calificaciones', [\App\Http\Controllers\Docente\CalificacionesController::class, 'index'])->name('calificaciones.index');
+        Route::get('calificaciones/exportar', [\App\Http\Controllers\Docente\CalificacionesController::class, 'exportar'])->name('calificaciones.exportar');
+        Route::post('calificaciones/importar', [\App\Http\Controllers\Docente\CalificacionesController::class, 'importar'])->name('calificaciones.importar');
         Route::post('calificaciones/evaluaciones', [\App\Http\Controllers\Docente\CalificacionesController::class, 'evaluacion'])->name('calificaciones.evaluaciones');
         Route::post('calificaciones/previsualizar', [\App\Http\Controllers\Docente\CalificacionesController::class, 'previsualizar'])->name('calificaciones.previsualizar');
         Route::post('calificaciones', [\App\Http\Controllers\Docente\CalificacionesController::class, 'guardar'])->name('calificaciones.guardar');

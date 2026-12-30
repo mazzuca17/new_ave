@@ -82,6 +82,10 @@
                                     <button class="btn btn-primary btn-sm mb-2" data-operacion="{{ $accion }}">{{ $titulo }}</button>
                                 @endforeach
                                 <button class="btn btn-secondary btn-sm mb-2" data-operacion="historial">Historial</button>
+                                @include('school.exportar-calificaciones', [
+                                    'ruta' => $prefijo.'exportar',
+                                    'parametros' => ['materia_ciclo' => $contexto->materia_ciclo]
+                                ])
                                 <table class="table table-sm table-hover">
                                     <thead><tr><th>Alumno</th><th>Resultado</th><th>Situación</th><th>Acciones</th></tr></thead>
                                     <tbody>

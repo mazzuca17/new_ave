@@ -118,6 +118,10 @@
                                 <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
                             </div>
                             <div class="modal-body" tabindex="0">
+                                @include('school.exportar-calificaciones', [
+                                    'ruta' => 'school.cierres.exportar',
+                                    'parametros' => ['materia_ciclo' => $fila->materia_ciclo, 'periodo' => $fila->periodo_id]
+                                ])
                                 @include('school.resumen-calificaciones', ['resumen' => $fila->resumen])
                                 @if($fila->estado->version || ($fila->estado->solicitud && $fila->politica === 'excepciones' && !$fila->estado->cerrado))
                                     <form method="post" action="{{ route($fila->estado->version ? 'school.cierres.reapertura' : 'school.cierres.resolver') }}">

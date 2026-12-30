@@ -28,7 +28,13 @@
         z-index: 1;
         background: #f5f5f5;
     }
-    .detalle-cierre .badge { white-space: normal; }
+    .detalle-cierre .badge {
+        white-space: normal;
+        background: #f1f3f5;
+        color: #495057 !important;
+    }
+    .detalle-cierre .badge-danger { background: #f9ecec; color: #8a3434 !important; }
+    .detalle-cierre .badge-warning { background: #faf5e8; color: #765c23 !important; }
     @media (max-width: 575.98px) {
         .detalle-cierre .modal-body { padding: 0 .5rem .5rem; }
         .detalle-cierre .table td,

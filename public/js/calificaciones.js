@@ -121,6 +121,82 @@ function iniciarCalificaciones(contextos, contexto, escala, esquemas, resultados
             });
         };
     }
+    const importar = buscar('#importar form');
+    if (importar) {
+        const confirmar = buscar('#confirmarImportar');
+        const revision = buscar('#revisionImportar');
+        const aviso = buscar('#mensajeImportar');
+        const archivo = buscar('#archivoNotas');
+        const tabla = jQuery('#cambiosImportar').DataTable({
+            pageLength: 10,
+            order: [],
+            language: {
+                search: 'Buscar', lengthMenu: 'Mostrar _MENU_ filas',
+                info: 'Filas _START_ a _END_ de _TOTAL_', infoEmpty: 'Sin registros',
+                infoFiltered: '(de _MAX_)', zeroRecords: 'Sin coincidencias',
+                paginate: {previous: 'Anterior', next: 'Siguiente', first: 'Primera', last: 'Última'}
+            }
+        });
+        let token;
+        const texto = jQuery.fn.dataTable.render.text();
+        const mostrar = datos => (datos || []).filter(Boolean).join(' · ');
+
+        archivo.onchange = () => {
+            token = null;
+            confirmar.hidden = revision.hidden = true;
+            avisar(aviso, '');
+        };
+
+        async function revisarImportacion(aplicar) {
+            if (ocupado || cambios.size) {
+                avisar(aviso, 'Guardá los cambios de la planilla antes de importar.');
+                return;
+            }
+            const datos = new FormData(importar);
+            if (aplicar) datos.append('confirmacion', token);
+            archivo.onchange();
+            ocupado = archivo.disabled = confirmar.disabled = true;
+            actualizarBotones();
+            try {
+                const respuesta = await fetch(importar.action, {
+                    method: 'POST', body: datos, headers: {Accept: 'application/json'}
+                });
+                const resultado = await respuesta.json();
+                if (!respuesta.ok) {
+                    throw new Error(resultado.errors?.archivo?.[0] || resultado.message);
+                }
+                if (aplicar) {
+                    location.reload();
+                    return;
+                }
+                const filas = resultado.detalle.map(celda => [
+                    celda.fila, celda.alumno, celda.columna, mostrar(celda.anterior),
+                    mostrar(celda.nuevo), celda.estado, celda.error || (celda.reemplaza ? 'Reemplaza la nota existente' : '')
+                ].map(valor => texto.display(String(valor ?? ''))));
+                revision.hidden = false;
+                tabla.clear().rows.add(filas).search('').draw();
+                token = resultado.confirmacion;
+                confirmar.hidden = !token;
+                avisar(aviso, resultado.cantidad + (resultado.cantidad === 1 ? ' cambio · ' : ' cambios · ') +
+                    resultado.errores + (resultado.errores === 1 ? ' error · ' : ' errores · ') +
+                    resultado.detalle.filter(celda => celda.estado === 'Sin cambios').length + ' sin cambios. ' +
+                    (resultado.detalle.some(celda => celda.reemplaza) ? 'Se modificarán calificaciones existentes.' : ''),
+                    !!resultado.errores);
+            } catch (error) {
+                avisar(aviso, error.message || 'No se pudo revisar el archivo.');
+            } finally {
+                ocupado = archivo.disabled = confirmar.disabled = false;
+                actualizarBotones();
+            }
+        }
+
+        importar.onsubmit = evento => {
+            evento.preventDefault();
+            revisarImportacion(false);
+        };
+        confirmar.onclick = () => revisarImportacion(true);
+    }
+
     if (!guardar) return;
 
     const filtro = buscar('#filtro-situacion');

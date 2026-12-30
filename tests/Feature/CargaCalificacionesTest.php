@@ -54,6 +54,80 @@ class CargaCalificacionesTest extends InstitutionTestCase
         $this->esquema->save();
     }
 
+    private function archivo(array $filas, $formato)
+    {
+        ob_start();
+        \App\Services\ArchivoCalificaciones::descargar($filas, $formato)->sendContent();
+        return ob_get_clean();
+    }
+
+    private function importar($contenido, $formato, $confirmacion = null)
+    {
+        return $this->postJson('/docente/calificaciones/importar', $this->datos + [
+            'archivo' => \Illuminate\Http\UploadedFile::fake()->createWithContent('notas.'.$formato, $contenido),
+            'confirmacion' => $confirmacion,
+        ]);
+    }
+
+    public function test_intercambio_calificaciones(): void
+    {
+        $id = $this->evaluacion('Exposición');
+        $this->guardar([$this->nota($id, '8')])->assertOk();
+        foreach (['csv', 'xlsx'] as $formato) {
+            $contenido = $this->get('/docente/calificaciones/exportar?'.http_build_query(
+                $this->datos + compact('formato') + ['plantilla'=>1]
+            ))->assertOk()->streamedContent();
+            $filas = \App\Services\ArchivoCalificaciones::leer($contenido, $formato);
+            $this->importar($contenido, $formato)->assertOk()->assertJsonPath('cantidad', 0);
+            if ($formato === 'xlsx') {
+                [$tabla, $detalle, $meta] = $filas['hojas'];
+                $this->assertStringContainsString('Exposición', $tabla[2][1]);
+                $filas = [
+                    'Calificaciones' => ['titulo' => 'Notas', 'subtitulo' => 'Curso', 'tabla' => array_slice($tabla, 2)],
+                    'Detalle' => ['titulo' => 'Detalle', 'subtitulo' => 'Curso', 'tabla' => array_slice($detalle, 2)],
+                    'Metadatos' => ['tabla' => $meta],
+                ];
+                $notas = &$filas['Calificaciones']['tabla'][1][1];
+                $observaciones = &$filas['Detalle']['tabla'][1][4];
+            } else {
+                $this->assertStringContainsString('Exposición', $filas[0][2]);
+                $notas = &$filas[1][2];
+                $observaciones = &$filas[1][4];
+            }
+            $notas = '11';
+            $this->importar($this->archivo($filas, $formato), $formato)->assertOk()->assertJsonPath('errores', 1);
+            $notas = '7,25';
+            $observaciones = 'Revisión '.$formato;
+            $archivo = $this->archivo($filas, $formato);
+            $token = $this->importar($archivo, $formato)->assertOk()->assertJsonPath('cantidad', 1)->json('confirmacion');
+            $this->importar($archivo, $formato, $token)->assertOk();
+            $this->importar($archivo, $formato, $token)->assertStatus(409);
+        }
+        $this->importar('invalido', 'xlsx')->assertStatus(422);
+        $this->importar('invalido', 'csv')->assertStatus(422);
+    }
+
+    public function test_plantilla_conceptual_y_duplicados(): void
+    {
+        $this->esquema->update(['use_letter_range' => true, 'min_grade' => null, 'max_grade' => null]);
+        $this->esquema->detalles()->create(['valor' => 'B', 'label' => 'Bien', 'status' => 'activo']);
+        $this->evaluacion('Trabajo');
+        $url = '/docente/calificaciones/exportar?'.http_build_query($this->datos + ['formato'=>'csv', 'plantilla'=>1]);
+        $filas = \App\Services\ArchivoCalificaciones::leer($this->get($url)->assertOk()->streamedContent(), 'csv');
+        $filas[1][2] = 'B';
+        $duplicadas = $filas;
+        $duplicadas[] = $filas[1];
+        $this->importar($this->archivo($duplicadas, 'csv'), 'csv')->assertOk()->assertJsonPath('confirmacion', null);
+        $archivo = $this->archivo($filas, 'csv');
+        $token = $this->importar($archivo, 'csv')->assertOk()->assertJsonPath('cantidad', 1)->json('confirmacion');
+        $this->importar($archivo, 'csv', $token)->assertOk();
+        $filas = \App\Services\ArchivoCalificaciones::leer($this->get($url)->streamedContent(), 'csv');
+        $filas[1][3] = 'Ausente';
+        $archivo = $this->archivo($filas, 'csv');
+        $token = $this->importar($archivo, 'csv')->assertOk()->assertJsonPath('cantidad', 1)->json('confirmacion');
+        $this->importar($archivo, 'csv', $token)->assertOk();
+    }
+
     private function evaluacion($nombre, $criterio = 'Trabajo')
     {
         return $this->postJson('/docente/calificaciones/evaluaciones', $this->datos + [
@@ -349,23 +423,31 @@ class CargaCalificacionesTest extends InstitutionTestCase
         ]);
         $this->guardar([$this->nota($this->evaluacion('Uno'), '8')])->assertOk();
         $this->assertDatabaseHas('grades', ['student_id' => $this->alumno, 'evaluacion_id' => null, 'grade_value' => 5]);
+        $exportar = '/docente/calificaciones/exportar?'.http_build_query($this->datos + ['formato'=>'xlsx']);
+        $archivo = $this->get($exportar)->assertOk()->streamedContent();
         $otra = $this->segundaInstitucion();
         $rol = $this->asignarRol('Docente', $otra);
         $this->datos['context_school_id'] = $otra->school_id;
         $this->datos['context_role_id'] = $rol->id;
         $this->withSession($this->contexto($rol, $otra))
             ->get('/docente/calificaciones?'.http_build_query($this->datos))->assertNotFound();
+        $this->get('/docente/calificaciones/exportar?'.http_build_query($this->datos + ['formato'=>'xlsx']))->assertNotFound();
+        $this->importar($archivo, 'xlsx')->assertNotFound();
     }
+
 
     public function test_restricciones_de_matricula_asignacion_y_rol(): void
     {
+        $exportar = '/docente/calificaciones/exportar?'.http_build_query($this->datos + ['formato'=>'csv']);
         $nota = $this->nota($this->evaluacion('Uno'), '7');
         $this->guardar([array_replace($nota, ['alumno' => $this->alumno + 1])])->assertForbidden();
         DB::table('subject_teacher')->where('subject_courses_id', DB::table('subject_academic_courses')
             ->where('id', $this->datos['materia_ciclo'])->value('materia_id'))->update(['finalizada_at' => now()]);
         $this->guardar([$nota])->assertNotFound();
+        $this->get('/docente/calificaciones/exportar?'.http_build_query($this->datos + ['formato'=>'xlsx']))->assertNotFound();
         $rol = $this->asignarRol('Padre', $this->membresia);
         $this->withSession($this->contexto($rol))->get('/docente/calificaciones')->assertForbidden();
+        $this->get('/docente/calificaciones/exportar')->assertForbidden();
     }
 
     public function test_anual_recuperacion_y_cierre(): void
@@ -374,6 +456,11 @@ class CargaCalificacionesTest extends InstitutionTestCase
         $id = $this->evaluacion('Trabajo');
         $this->guardar([$this->nota($id, '4')])->assertOk();
         $this->postJson('/docente/calificaciones/cierre', $this->datos + ['huella'=>$this->revision()])->assertRedirect();
+        $consultaExportacion = http_build_query($this->datos + ['formato'=>'csv']);
+        $this->assertStringContainsString('Provisional', $this->get('/docente/anuales/exportar?'.$consultaExportacion)->assertOk()->streamedContent());
+        $cerrado = $this->get('/docente/calificaciones/exportar?'.$consultaExportacion)->assertOk()->streamedContent();
+        $this->assertStringContainsString('Cerrado', $cerrado);
+        $this->importar($cerrado, 'csv')->assertStatus(422);
         $url = '/docente/anuales';
         $consulta = function () use (&$url) {
             $respuesta = $this->get($url.'?'.http_build_query($this->datos))->assertOk();
@@ -427,6 +514,8 @@ class CargaCalificacionesTest extends InstitutionTestCase
         $this->postJson('/docente/calificaciones', $this->datos + [
             'resultado' => ['alumno' => $this->alumno, 'concepto' => 'B', 'revision' => $revision],
         ])->assertOk();
+        $consultaExportacion = http_build_query($this->datos + ['formato'=>'csv']);
+        $this->assertStringContainsString('Provisional', $this->get('/docente/anuales/exportar?'.$consultaExportacion)->assertOk()->streamedContent());
         $url = '/docente/anuales';
         $consulta = function () use ($url) {
             return $this->get($url.'?'.http_build_query($this->datos))->assertOk()->viewData('detalle');
