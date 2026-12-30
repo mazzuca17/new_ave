@@ -21,6 +21,9 @@
     #planilla select.valor { width: 150px; }
     #planilla .justificacion { margin-top: .25rem; }
     #planilla .promedio { font-weight: 600; }
+    #resumen .badge, #planilla .badge { background: #f1f3f5; color: #495057 !important; }
+    #resumen .badge-danger, #planilla .badge-danger { background: #f9ecec; color: #8a3434 !important; }
+    #resumen .badge-warning, #planilla .badge-warning { background: #faf5e8; color: #765c23 !important; }
     #resumen .badge { margin: .2rem .35rem .2rem 0; padding: .45rem .65rem; }
     #detalle .table td, #detalle .table th { height: auto; padding: .55rem !important; }
     #detalle .modal-body { max-height: 75vh; overflow-y: auto; }
@@ -71,9 +74,17 @@
                             @endif
                         </p>
                     @endif
+                    @include('school.exportar-calificaciones', [
+                        'ruta' => 'docente.calificaciones.exportar',
+                        'parametros' => ['materia_ciclo' => $contexto->materia_ciclo, 'periodo' => $contexto->periodo_id],
+                        'plantilla' => $estado->editable && count($evaluaciones)
+                    ])
+                    @if($estado->editable && count($evaluaciones))
+                        @include('docente.importar-calificaciones')
+                    @endif
                     @include('school.mensajes-cierres')
-                    <div class="alert {{ $estado->cerrado ? 'alert-secondary' : ($estado->vencido && !$estado->reabierto ? 'alert-warning' : 'alert-success') }}">
-                        <strong>{{ $estado->nombre }}</strong> · Carga desde {{ $contexto->inicio_carga ?? 'el inicio' }} hasta {{ $estado->limite ?? 'el cierre manual' }}
+                    <div class="d-inline-block small text-muted mb-2 mr-2">
+                        <span class="badge badge-light border mr-1">{{ $estado->nombre }}</span> · Carga desde {{ $contexto->inicio_carga ?? 'el inicio' }} hasta {{ $estado->limite ?? 'el cierre manual' }}
                         @if($estado->solicitud) · Prórroga solicitada @endif
                     </div>
                     @if($estado->puedeSolicitar)
@@ -86,7 +97,7 @@
                         </form>
                     @endif
                     @if(!$estado->cerrado && ($estado->editable || $estado->vencido))
-                        <button class="btn btn-outline-primary mb-3" data-toggle="modal" data-target="#cierre">Revisar cierre</button>
+                        <button class="btn btn-outline-primary btn-sm mb-2" data-toggle="modal" data-target="#cierre">Revisar cierre</button>
                         <div class="modal fade" id="cierre" tabindex="-1">
                             <div class="modal-dialog modal-lg">
                                 <form class="modal-content bg-white" method="post" action="{{ route('docente.calificaciones.cierre') }}">
@@ -108,7 +119,7 @@
                         </div>
                     @endif
                     @if($estado->editable)
-                    <div class="mb-3">
+                    <div class="mb-2">
                         @if($escala || $esquemas->isNotEmpty())
                             <button class="btn btn-outline-primary mb-1" data-toggle="modal" data-target="#evaluacion">Nueva evaluación</button>
                         @else
@@ -125,10 +136,12 @@
                     @elseif(!$escala)
                         <p>Creá la primera evaluación para definir el esquema del período.</p>
                     @else
-                        <p class="text-muted">Usá las flechas, Tab o Enter para moverte. Seleccioná un rango con Mayús y las flechas para copiarlo. Pegá desde Excel en la primera celda. Amarillo indica cambios y rojo indica errores.</p>
                         @php($situaciones = ['aprobado' => 'Aprobado', 'no_aprobado' => 'No aprobado', 'pendiente' => 'Pendiente de calificación', 'ausente' => 'Ausente', 'no_evaluable' => 'No evaluable'])
-                        <p class="text-muted">Escribí la nota o elegí un concepto. Para cambiar el estado usá el selector. Con F2 pasás al selector de estado.</p>
-                        <div class="d-flex flex-wrap align-items-center mb-3">
+                        <details class="small text-muted mb-2">
+                            <summary class="text-primary" style="cursor:pointer">Ayuda de teclado</summary>
+                            Flechas, Tab o Enter para moverte. Mayús + flechas para seleccionar. Pegá desde Excel en la primera celda. F2 para cambiar el estado.
+                        </details>
+                        <div class="d-flex flex-wrap align-items-center mb-2">
                             <div id="resumen" class="mr-auto" aria-live="polite"></div>
                             <label class="mb-0">Situación
                                 <select id="filtro-situacion" class="form-control">

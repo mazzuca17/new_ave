@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Docente;
 
 use App\Http\Controllers\Controller;
 use App\Services\CierresCalificacionesService;
+use App\Services\ArchivoCalificaciones;
+use App\Services\PlanillaCalificacionesService;
 use App\Models\Evaluacion;
 use App\Models\Grades;
 use App\Models\GradingSchemes;
@@ -54,6 +56,12 @@ class CalificacionesController extends Controller
                 ? $esquema->detalles()->where('status', 'activo')->get(['valor', 'label', 'aprueba'])->toArray()
                 : [],
         ];
+    }
+
+    public function exportar(Request $request, PlanillaCalificacionesService $servicio)
+    {
+        $this->contexto($request);
+        return $servicio->exportar($request);
     }
 
     public function index(Request $request)
@@ -124,9 +132,88 @@ class CalificacionesController extends Controller
         return $this->procesarNotas($request, false);
     }
 
-    private function procesarNotas(Request $request, bool $persistir)
+    public function importar(Request $request, PlanillaCalificacionesService $servicio)
     {
-        $datos = $request->validate([
+        $request->validate([
+            'archivo' => 'required|file|max:4096',
+            'confirmacion' => 'nullable|string|size:64',
+        ]);
+        $archivo = $request->file('archivo');
+        $formato = strtolower($archivo->getClientOriginalExtension());
+        abort_unless(in_array($formato, ['csv', 'xlsx'], true), 422, 'Seleccioná un archivo XLSX o CSV.');
+        $contenido = $archivo->get();
+        $entrada = ArchivoCalificaciones::leer($contenido, $formato);
+
+        return DB::transaction(function () use ($request, $servicio, $entrada, $contenido) {
+            $contexto = $this->contexto($request);
+            $actual = $servicio->planilla($contexto);
+            $confirmacion = hash_hmac('sha256', json_encode([
+                auth()->id(), $actual['revision'], hash('sha256', $contenido),
+            ]), config('app.key'));
+            $confirmar = $request->filled('confirmacion');
+            abort_if($confirmar && !hash_equals($confirmacion, $request->confirmacion), 409,
+                'El archivo o la planilla cambió. Volvé a revisar los cambios.');
+
+            $planilla = $actual['planilla'];
+            $cambios = $detalle = [];
+            $errores = 0;
+            foreach ($servicio->revisar($entrada, $actual) as $celda) {
+                $fila = $celda['datos'] ?? [];
+                $vacia = $celda['vacia'] ?? false;
+                unset($celda['datos'], $celda['vacia']);
+                $celda['estado'] = 'Sin cambios';
+                if (!$celda['error'] && !$vacia) {
+                    $clave = $fila['alumno'].'-'.$fila['evaluacion'];
+                    $anterior = $planilla['notas']->get($clave);
+                    $nota = $anterior ? clone $anterior : new Grades();
+                    try {
+                        validator(['notas' => [$fila]], $this->reglasNotas())->validate();
+                        $this->aplicarNota($nota, $contexto, $actual['evaluaciones'][$fila['evaluacion']], $fila, 0);
+                        if (!$anterior || $nota->isDirty(['estado', 'concepto', 'observations'])
+                            || $nota->grade_value != $anterior->grade_value) {
+                            $nota->version = (int) $nota->version + 1;
+                            $cambios[] = $nota;
+                            $planilla['notas']->put($clave, $nota);
+                            $celda['estado'] = 'Válido';
+                            $celda['reemplaza'] = (bool) $anterior;
+                            $celda['nuevo'] = [$fila['valor'] ?? '', $celda['estadoArchivo'] ?? '', $fila['observaciones']];
+                        }
+                    } catch (ValidationException $excepcion) {
+                        $campo = array_key_first($excepcion->errors());
+                        if ($campo === 'notas.0.observaciones') {
+                            $celda['columna'] .= ' · Observaciones';
+                        } elseif ($campo === 'notas.0.estado') {
+                            $celda['columna'] .= ' · Estado';
+                        }
+                        $celda['error'] = $excepcion->errors()[$campo][0];
+                    }
+                }
+                if ($celda['error']) {
+                    $celda['estado'] = 'Inválido';
+                    $errores++;
+                }
+                $detalle[] = $celda;
+            }
+
+            $cantidad = count($cambios);
+            if ($confirmar) {
+                abort_if($errores || !$cantidad, 422, 'Revisá los errores y los cambios antes de confirmar.');
+                foreach ($cambios as $nota) {
+                    $nota->save();
+                }
+                return response()->json(compact('cantidad'));
+            }
+            $resultados = (new ResultadosAcademicosService())->calcular(
+                $planilla['alumnos']->pluck('id'), $actual['evaluaciones'], $planilla['notas']
+            );
+            $confirmacion = !$errores && $cantidad ? $confirmacion : null;
+            return response()->json(compact('detalle', 'errores', 'cantidad', 'confirmacion', 'resultados'));
+        });
+    }
+
+    private function reglasNotas(): array
+    {
+        return [
             'notas' => 'required|array|min:1',
             'notas.*.alumno' => 'required|integer|min:1',
             'notas.*.evaluacion' => 'required|integer|min:1',
@@ -134,7 +221,36 @@ class CalificacionesController extends Controller
             'notas.*.estado' => 'nullable|in:pendiente,ausente,no_evaluable',
             'notas.*.valor' => 'required_without:notas.*.estado|nullable|string|max:255',
             'notas.*.observaciones' => 'nullable|string|max:255',
-        ]);
+        ];
+    }
+
+    private function aplicarNota(Grades $nota, $contexto, Evaluacion $evaluacion, array $fila, int $indice): void
+    {
+        $nota->student_id = $fila['alumno'];
+        $nota->evaluacion_id = $evaluacion->id;
+        $nota->academic_year_course_materia_id = $contexto->materia_ciclo;
+        $nota->academic_period_id = $contexto->periodo_id;
+        $nota->observations = $nota->observations ?? '';
+        if (array_key_exists('observaciones', $fila)) {
+            $nota->observations = $fila['observaciones'] ?? '';
+        }
+        $nota->estado = $fila['estado'] ?? null;
+        if ($nota->estado) {
+            if (isset($fila['valor'])) {
+                throw ValidationException::withMessages(["notas.$indice.valor" => 'Elegí una calificación o un estado.']);
+            }
+            if ($nota->estado === 'no_evaluable' && empty(trim($fila['observaciones'] ?? ''))) {
+                throw ValidationException::withMessages(["notas.$indice.observaciones" => 'Justificá por qué la evaluación no es evaluable.']);
+            }
+            $nota->concepto = $nota->grade_value = null;
+        } else {
+            $this->asignarValor($nota, $evaluacion->escala, $fila['valor'], $indice);
+        }
+    }
+
+    private function procesarNotas(Request $request, bool $persistir)
+    {
+        $datos = $request->validate($this->reglasNotas());
         return DB::transaction(function () use ($request, $datos, $persistir) {
             $contexto = $this->contexto($request, $persistir);
             $alumnos = $this->cierres->alumnos($contexto)->pluck('alumno.id')->flip();
@@ -158,26 +274,7 @@ class CalificacionesController extends Controller
                     || $nota->academic_year_course_materia_id != $contexto->materia_ciclo), 403);
                 abort_if((int) $nota->version !== (int) $fila['version'], 409,
                     'Otra persona modificó esta calificación. Revisá la versión actual antes de volver a guardar.');
-                $nota->student_id = $fila['alumno'];
-                $nota->evaluacion_id = $evaluacion->id;
-                $nota->academic_year_course_materia_id = $contexto->materia_ciclo;
-                $nota->academic_period_id = $contexto->periodo_id;
-                $nota->observations = $nota->observations ?? '';
-                if (array_key_exists('observaciones', $fila)) {
-                    $nota->observations = $fila['observaciones'] ?? '';
-                }
-                $nota->estado = $fila['estado'] ?? null;
-                if ($nota->estado) {
-                    if (isset($fila['valor'])) {
-                        throw ValidationException::withMessages(["notas.$indice.valor" => 'Elegí una calificación o un estado.']);
-                    }
-                    if ($nota->estado === 'no_evaluable' && empty(trim($fila['observaciones'] ?? ''))) {
-                        throw ValidationException::withMessages(["notas.$indice.observaciones" => 'Justificá por qué la evaluación no es evaluable.']);
-                    }
-                    $nota->concepto = $nota->grade_value = null;
-                } else {
-                    $this->asignarValor($nota, $evaluacion->escala, $fila['valor'], $indice);
-                }
+                $this->aplicarNota($nota, $contexto, $evaluacion, $fila, $indice);
                 $guardadas->put($clave, $nota);
                 $nota->version = (int) $nota->version + 1;
                 if ($persistir) {

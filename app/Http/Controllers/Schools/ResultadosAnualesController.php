@@ -17,6 +17,11 @@ class ResultadosAnualesController extends Controller
         $this->anuales = $anuales;
     }
 
+    public function exportar(Request $request, \App\Services\PlanillaCalificacionesService $servicio)
+    {
+        return $servicio->anual($request, $this->anuales);
+    }
+
     public function index(Request $request, CierresCalificacionesService $cierres)
     {
         $datos = $request->validate(['materia_ciclo' => 'sometimes|required|integer']);

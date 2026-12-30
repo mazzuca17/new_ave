@@ -50,6 +50,7 @@ class ResultadosAcademicosService
                     'criterio' => $evaluacion->criterio,
                     'valor' => $conceptos->get($valor)['label'] ?? $valor,
                     'estado' => $estado,
+                    'observaciones' => $nota->observations ?? '',
                     'justificacion' => $estado === 'no_evaluable' ? $nota->observations : null,
                 ];
                 if ($estado === 'calificada') {

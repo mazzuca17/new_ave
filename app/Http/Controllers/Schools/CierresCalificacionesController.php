@@ -24,6 +24,11 @@ class CierresCalificacionesController extends Controller
         }
     }
 
+    public function exportar(Request $request, \App\Services\PlanillaCalificacionesService $servicio)
+    {
+        return $servicio->exportar($request);
+    }
+
     public function index(Request $request)
     {
         $periodos = $this->cierres->contextos()->get()->unique('periodo_id')->keyBy('periodo_id');
