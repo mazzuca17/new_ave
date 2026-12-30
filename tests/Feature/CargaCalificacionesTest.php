@@ -31,9 +31,9 @@ class CargaCalificacionesTest extends InstitutionTestCase
         $membresia = \App\Models\SchoolUser::create([
             'user_id' => $alumno->id, 'school_id' => $institucion, 'status' => \App\Models\SchoolUser::ESTADO_ACTIVA,
         ]);
-        $this->alumno = DB::table('students')->insertGetId([
+        $this->alumno = \App\Models\Students::create([
             'user_id' => $alumno->id, 'school_id' => $institucion, 'school_user_id' => $membresia->id,
-        ]);
+        ])->id;
         DB::table('student_enrollments')->insert([
             'academic_year_course_id' => $curso->id, 'student_id' => $this->alumno, 'status' => 'cursando',
         ]);
@@ -67,6 +67,119 @@ class CargaCalificacionesTest extends InstitutionTestCase
             'archivo' => \Illuminate\Http\UploadedFile::fake()->createWithContent('notas.'.$formato, $contenido),
             'confirmacion' => $confirmacion,
         ]);
+    }
+
+    public function test_publicaciones_y_boletines(): void
+    {
+        $colegio = $this->asignarRol('Colegio', $this->membresia);
+        $this->esquema->update(['passing_grade' => 6, 'decimales' => 1, 'redondeo' => 'truncar']);
+        $curso = DB::table('subject_academic_courses')->find($this->datos['materia_ciclo'])->academic_year_course_id;
+        $grupo = $curso.'-'.$this->datos['periodo'];
+        $evaluacion = $this->evaluacion('Trabajo');
+        $notas = [$this->nota($evaluacion, '7')];
+        for ($i = 1; $i < 30; $i++) {
+            $usuario = \App\Models\User::create([
+                'name' => 'Estudiante '.$i, 'email' => uniqid('alumno-').'@example.test', 'password' => bcrypt('clave-de-prueba'),
+            ]);
+            $membresia = \App\Models\SchoolUser::create([
+                'user_id' => $usuario->id, 'school_id' => $this->escuela->id, 'status' => \App\Models\SchoolUser::ESTADO_ACTIVA,
+            ]);
+            $id = DB::table('students')->insertGetId([
+                'user_id' => $usuario->id, 'school_id' => $this->escuela->id, 'school_user_id' => $membresia->id,
+            ]);
+            DB::table('student_enrollments')->insert([
+                'academic_year_course_id' => $curso, 'student_id' => $id, 'status' => 'cursando',
+            ]);
+            $notas[] = ['alumno' => $id] + $notas[0];
+        }
+        $estudiante = \App\Models\Students::find($this->alumno);
+        $estudiante->user->forceFill(['email_verified_at' => now(), 'fecha_nacimiento' => '2014-01-01', 'school_id' => $this->escuela->id])->save();
+        \App\Models\SchoolUserPeriod::crearVigencia($estudiante->membership, ['starts_at' => now()->subDay()]);
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Alumno', 'team_id' => $this->escuela->id, 'guard_name' => 'web']);
+        app(\App\Services\InstitutionRoleService::class)->asignar($estudiante->user, $estudiante->membership, 'Alumno');
+        $rolAlumno = \Spatie\Permission\Models\Role::where('team_id', $this->escuela->id)->where('name', 'Alumno')->firstOrFail();
+        $this->guardar($notas)->assertOk();
+        $this->get('/calificaciones')->assertOk()->assertSee('Borrador');
+        $this->get('/calificaciones?formato=pdf')->assertOk();
+        $this->postJson('/docente/calificaciones/cierre', $this->datos + ['huella' => $this->revision()])->assertRedirect();
+        $this->cambiarRol($colegio);
+        $permiso = \App\Services\ResponsabilidadAlumnoService::PERMISO;
+        $colegio->givePermissionTo(\Spatie\Permission\Models\Permission::firstOrCreate(['name' => $permiso, 'guard_name' => 'web']));
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Padre', 'team_id' => 0, 'guard_name' => 'web']);
+        $padre = \App\Models\User::create([
+            'name' => 'Responsable', 'email' => uniqid().'@example.test', 'password' => bcrypt('clave-de-prueba'),
+            'fecha_nacimiento' => '1980-01-01',
+        ]);
+        $padre->forceFill(['email_verified_at' => now()])->save();
+        $referencia = $this->postJson(route('school.responsabilidades.solicitar'), [
+            'student_id' => $this->alumno, 'email' => $padre->email,
+            'parentesco_declarado' => 'sin_parentesco', 'context_token' => str_repeat('a', 64),
+        ])->assertStatus(202)->json('referencia');
+        $r = \App\Models\ResponsabilidadAlumno::findOrFail($referencia);
+        $this->postJson(route('school.responsabilidades.operar', $r->id), [
+            'operacion' => 'aprobar', 'motivo' => 'Decisión de prueba', 'operacion_id' => (string) \Illuminate\Support\Str::uuid(),
+            'version' => app(\App\Services\ResponsabilidadAlumnoService::class)->version($r), 'context_token' => str_repeat('a', 64),
+            'tipo_verificacion' => 'Revisión presencial', 'referencia_interna' => 'REF-INTERNA',
+        ])->assertOk();
+        $this->actingAs($padre)->withSession(['institution_context' => []]);
+        $this->get(route('responsabilidades.index'))->assertOk();
+        $datos = ['accion' => 'aceptar', 'context_token' => session(\App\Services\InstitutionContextService::SESSION_TOKEN)];
+        $token = $this->post(route('responsabilidades.preparar', $r->id), $datos)->assertOk()->viewData('token');
+        $this->postJson(route('responsabilidades.responder', $r->id), $datos + ['token' => $token])->assertOk();
+        $this->actingAs($this->usuario)->withSession($this->contexto());
+        $this->get('/calificaciones')->assertSee('Cerrado pendiente de publicación');
+        $this->get('/calificaciones?formato=boletin&grupo='.$grupo.'&version=0&alumno='.$this->alumno)->assertOk();
+        $this->get('/calificaciones?formato=csv')->assertOk();
+        $this->get('/calificaciones?formato=xlsx')->assertOk();
+        $this->postJson('/calificaciones', $this->datos + ['accion' => 'publicacion', 'grupo' => $grupo, 'ultimo' => 0])->assertRedirect();
+        $this->postJson('/calificaciones', $this->datos + ['accion' => 'publicacion', 'grupo' => $grupo, 'ultimo' => 0])->assertStatus(409);
+        $this->assertSame(1, $padre->notifications()->where('data', 'like', '%publicacion%')->count());
+        $url = '/calificaciones?formato=boletin&grupo='.$grupo.'&version=1';
+        $this->get('/calificaciones')->assertOk()->assertSee('Publicado · Versión 1')
+            ->assertViewHas('filas', fn ($filas) => $filas->first()['version'] === 1);
+        $this->assertStringContainsString('/Count 30', $this->get($url)->assertOk()->getContent());
+        $this->get($url.'&alumno='.$this->alumno)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->postJson('/school/cierres/reapertura', $this->datos + ['motivo' => 'Rectificación'])->assertRedirect();
+        $this->get('/calificaciones')->assertSee('En revisión · Versión 1 publicada');
+        $this->get($url)->assertOk();
+        $this->postJson('/calificaciones', $this->datos + ['accion' => 'visibilidad_cursada', 'visible' => 1])->assertRedirect();
+        $this->actingAs($estudiante->user)->withSession($this->contexto($rolAlumno, $estudiante->membership));
+        $consulta = $this->get('/calificaciones')->assertSee('Publicado · Versión 1')->assertDontSee('En revisión')
+            ->assertSee('Ver boletín')->assertDontSee('name="alumno"', false);
+        $consolidado = route('consultas.calificaciones', $consulta->viewData('seleccion') + ['formato' => 'consolidado']);
+        $this->get($consolidado)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get($consolidado.'&etapa=Primero')->assertOk();
+        $this->get($consolidado.'&etapa=Anual')->assertNotFound();
+        $this->get($consolidado.'&alumno='.$id)->assertForbidden();
+        $this->get('/calificaciones')->assertOk()->assertSee('Estudiante de prueba')->assertDontSee('Estudiante 1');
+        $this->get($url.'&alumno='.$this->alumno)->assertOk();
+        $this->get($url)->assertForbidden();
+        $this->get($url.'&alumno='.$id)->assertForbidden();
+        $this->get('/calificaciones?formato=pdf')->assertForbidden();
+        $this->actingAs($padre)->withSession(['institution_context' => []]);
+        $this->get($consolidado)->assertOk();
+        $this->get('/calificaciones')->assertOk()->assertSee('Estudiante de prueba')->assertDontSee('Estudiante 1');
+        $this->get($url.'&alumno='.$this->alumno)->assertOk();
+        $this->get($url.'&alumno='.$id)->assertForbidden();
+        DB::table('periodos_responsabilidades')->where('responsabilidad_id', $r->id)->update(['fin' => now()]);
+        $this->get($consolidado)->assertForbidden();
+        $this->get($url.'&alumno='.$this->alumno)->assertForbidden();
+        $this->actingAs($this->usuario)->withSession($this->contexto());
+        $historial = app(\App\Services\ConsultasCalificacionesService::class)->historial($this->escuela->id);
+        $this->postJson('/calificaciones', $this->datos + [
+            'accion' => 'retiro_publicacion', 'grupo' => $grupo, 'ultimo' => $historial->where('grupo', $grupo)->last()->id,
+            'motivo' => 'Revisión de resultados',
+        ])->assertRedirect();
+        $this->get('/calificaciones')->assertSee('Retirado · Versión 1');
+        $this->get($url)->assertOk();
+        $this->actingAs($estudiante->user)->withSession($this->contexto($rolAlumno, $estudiante->membership));
+        $this->get($url.'&alumno='.$this->alumno)->assertForbidden();
+        $this->get('/calificaciones')->assertViewHas('filas', fn ($filas) => $filas->isEmpty());
+        $this->get($consolidado)->assertNotFound();
+        $otra = $this->segundaInstitucion();
+        $rolOtra = $this->asignarRol('Colegio', $otra);
+        $this->actingAs($this->usuario)->withSession($this->contexto($rolOtra, $otra));
+        $this->get($url)->assertForbidden();
     }
 
     public function test_intercambio_calificaciones(): void
@@ -477,7 +590,13 @@ class CargaCalificacionesTest extends InstitutionTestCase
         $this->postJson($url.'/recuperar', $consulta() + $carga)->assertStatus(422);
         $this->cambiarRol($this->asignarRol('Colegio', $this->membresia));
         $url = '/school/anuales';
+        $anual = $this->get('/calificaciones?periodo=0&recuperatorios=1')->assertOk()->viewData('filas')->first();
+        $this->assertSame('8.00', $anual['nota']);
+        $this->postJson('/calificaciones', $this->datos + ['accion' => 'publicacion', 'grupo' => $anual['grupo'], 'ultimo' => 0])->assertRedirect();
+        $pdf = '/calificaciones?formato=boletin&grupo='.$anual['grupo'].'&version=1';
+        $this->get($pdf)->assertOk();
         $this->postJson('/school/cierres/reapertura', $this->datos + ['motivo' => 'Rectificación'])->assertRedirect();
+        $this->get($pdf)->assertOk();
         $vigente = $this->get($url.'?'.http_build_query($this->datos))->assertOk()->viewData('detalle');
         $this->assertTrue($vigente['cerrado']);
         $this->assertEquals(8, $vigente['resumen']['filas'][$this->alumno]['valor']);
@@ -527,6 +646,8 @@ class CargaCalificacionesTest extends InstitutionTestCase
             'huella' => $consulta()['huella'], 'filas' => [$this->alumno => ['concepto' => 'B']],
         ])->assertRedirect();
         $this->assertSame('aprobado', $consulta()['resumen']['filas'][$this->alumno]['situacion']);
+        $this->get('/calificaciones?periodo=0')->assertOk()->assertSee('Bien');
+        $this->get('/calificaciones?formato=pdf&periodo=0')->assertOk();
     }
 
     public function test_anual_configuracion_y_recuperatorios_de_periodo_e_integradora(): void

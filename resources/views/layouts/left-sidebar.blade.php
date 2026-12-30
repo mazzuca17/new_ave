@@ -59,6 +59,14 @@
                     @include('layouts.sidebar.sidebar_school')
                 @endif
 
+                @if (in_array($rolEncabezado, ['Docente', 'Alumno', 'Padre'], true) && $contextoNavegacion)
+                    <li class="nav-item">
+                        <a href="{{ route('consultas.calificaciones') }}">
+                            <i class="fas fa-book"></i>
+                            <p>{{ $rolEncabezado === 'Docente' ? 'Consultas e informes' : 'Calificaciones' }}</p>
+                        </a>
+                    </li>
+                @endif
                 @if (in_array($rolEncabezado, ['Docente', 'Alumno'], true) && $contextoNavegacion)
                     <li class="nav-item">
                         <a href="{{ route('forums.index') }}"><i class="fas fa-comments"></i><p>Foros</p></a>

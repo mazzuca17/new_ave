@@ -220,6 +220,11 @@
         <ul class="nav nav-collapse">
             @if ($administrarCalificaciones)
             <li>
+                <a href="{{ route('consultas.calificaciones') }}">
+                    <span class="sub-item">Consultas y boletines</span>
+                </a>
+            </li>
+            <li>
                 <a href="{{ route('school.grading_schemes.index') }}">
                     <span class="sub-item">Esquemas de calificación</span>
                 </a>

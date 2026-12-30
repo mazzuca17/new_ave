@@ -1,8 +1,8 @@
 $(function () {
-    const tabla = $('#esquemas, #periodos, #cierres, #anuales').DataTable({
+    const opciones = {
         scrollX: true,
-        order: [[0, 'asc']],
-        columnDefs: [{ targets: -1, orderable: false, searchable: false }],
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
         language: {
             search: 'Buscar:',
             lengthMenu: 'Mostrar _MENU_ registros',
@@ -14,6 +14,25 @@ $(function () {
             paginate: { first: 'Primera', last: 'Última', next: 'Siguiente', previous: 'Anterior' },
             aria: { sortAscending: ': ordenar de menor a mayor', sortDescending: ': ordenar de mayor a menor' }
         }
+    };
+
+    const resumenes = $('.resumen-calificaciones').DataTable(opciones);
+    $('.modal').on('shown.bs.modal', function () {
+        resumenes.tables({ visible: true }).columns.adjust();
+    });
+
+    const tabla = $('#esquemas, #periodos, #cierres, #anuales, #consultas').DataTable({
+        ...opciones,
+        order: $('#consultas').length ? [] : [[0, 'asc']],
+        columnDefs: [{ targets: -1, orderable: false, searchable: false }]
+    });
+
+    if (!tabla.tables().count()) return;
+
+    $('[data-actualizar]').on('change', function () {
+        this.form.elements.etapa.value = '';
+        if (this.name === 'alumno') this.form.elements.ciclo.value = '';
+        this.form.submit();
     });
 
     $('[data-filtro-cierre]').on('change', function () {

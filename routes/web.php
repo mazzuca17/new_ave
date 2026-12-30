@@ -58,6 +58,10 @@ Route::get('familia/alumnos/{id}/autorizacion', [\App\Http\Controllers\Responsab
     ->whereNumber('id')->middleware(['auth', 'institution', 'context:responsabilidades', 'role:Padre'])->name('padres.alumnos.autorizacion');
 
 Route::middleware(['auth', 'institution', 'context'])->group(function () {
+    Route::get('calificaciones', [\App\Http\Controllers\ConsultasCalificacionesController::class, 'index'])
+        ->middleware('role:Colegio|Docente|Alumno|Padre')->name('consultas.calificaciones');
+    Route::post('calificaciones', [\App\Http\Controllers\ConsultasCalificacionesController::class, 'publicar'])
+        ->middleware(['role:Colegio', 'can:administrar institución'])->name('consultas.publicar');
 
     Route::prefix('chat')->as('chat.')->group(function () {
         $controlador = \App\Http\Controllers\ChatInstitucionalController::class;

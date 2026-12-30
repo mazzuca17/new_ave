@@ -200,6 +200,8 @@ No realizar commits, pushes, merges ni cambios de rama sin autorización expresa
 
 ## Consistencia visual obligatoria para nuevos módulos
 
+Todos los listados administrativos y de consulta deben utilizar DataTables con los estilos y controles compartidos de AVE, al 100 % del ancho disponible, con búsqueda, ordenamiento y paginación. Ofrecer 10, 25, 50 o 100 registros por página y mostrar 10 por defecto. La excepción son las planillas editables que requieren navegación entre celdas.
+
 Usar como referencia directa las pantallas aprobadas de esquemas de calificación, períodos, cierres y planilla docente. Reutilizar DataTables al ancho disponible, filtros, paginación, botones y badges de AVE. Mantener fondos blancos y grises y la tipografía original.
 
 Presentar consultas y formularios en modales Bootstrap sin superposición, con altura máxima del 85 % de la ventana, cuerpo desplazable y encabezados de tabla fijos. Usar filas compactas, detalle por acción y fechas dd/mm/aaaa. Mostrar nombres y versiones legibles en los historiales. Comparar ambos perfiles autenticados en escritorio al 100 % y móvil con varios registros.
