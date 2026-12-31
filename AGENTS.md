@@ -205,3 +205,11 @@ Todos los listados administrativos y de consulta deben utilizar DataTables con l
 Usar como referencia directa las pantallas aprobadas de esquemas de calificación, períodos, cierres y planilla docente. Reutilizar DataTables al ancho disponible, filtros, paginación, botones y badges de AVE. Mantener fondos blancos y grises y la tipografía original.
 
 Presentar consultas y formularios en modales Bootstrap sin superposición, con altura máxima del 85 % de la ventana, cuerpo desplazable y encabezados de tabla fijos. Usar filas compactas, detalle por acción y fechas dd/mm/aaaa. Mostrar nombres y versiones legibles en los historiales. Comparar ambos perfiles autenticados en escritorio al 100 % y móvil con varios registros.
+
+## Jerarquía visual de formularios y editores en modales
+
+- Tomar como referencia los modales de Calificaciones. Usar fondo blanco en el cuerpo, los formularios, los bloques y los campos. Reservar el gris claro para bordes suaves y separadores.
+- Aplicar 24 px de padding uniforme al cuerpo en escritorio y 16 px en móvil. Separar las secciones entre 20 y 24 px con líneas horizontales discretas.
+- Usar títulos principales de 18 a 20 px semibold, títulos de sección y de bloque de 16 px semibold o negrita en gris oscuro y etiquetas de 13 a 14 px con peso medio.
+- Alinear etiquetas, campos y botones. Usar la navegación de Atlantis para las pestañas, con la activa bien diferenciada e indicadores de error discretos solo después de detectar errores de validación.
+- Mantener el máximo del 85 % de la altura de la ventana y el scroll interno, con encabezado, pestañas y pie visibles. Revisar cada pestaña en escritorio y móvil.

@@ -318,6 +318,9 @@ Route::middleware(['auth', 'institution', 'context'])->group(function () {
     });
 
     Route::middleware('role:Docente')->namespace('Docente')->prefix('docente')->as('docente.')->group(function () {
+        Route::get('evaluaciones-online', [\App\Http\Controllers\Docente\EvaluacionesOnlineController::class, 'index'])->name('evaluaciones-online.index');
+        Route::post('evaluaciones-online', [\App\Http\Controllers\Docente\EvaluacionesOnlineController::class, 'guardar'])->name('evaluaciones-online.guardar');
+        Route::post('evaluaciones-online/{id}/estado', [\App\Http\Controllers\Docente\EvaluacionesOnlineController::class, 'estado'])->whereNumber('id')->name('evaluaciones-online.estado');
         Route::get('dashboard', [HomeController::class, 'index'])->name('dashboard');
         Route::prefix('anuales')->as('anuales.')->group(function () {
             $controlador = \App\Http\Controllers\Schools\ResultadosAnualesController::class;

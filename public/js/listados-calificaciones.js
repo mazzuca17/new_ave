@@ -21,6 +21,20 @@ $(function () {
         resumenes.tables({ visible: true }).columns.adjust();
     });
 
+    const evaluaciones = $('#evaluaciones-online').DataTable({
+        ...opciones,
+        order: [],
+        columnDefs: [
+            { targets: 5, orderable: false, searchable: false },
+            { targets: [6, 7, 8, 9], visible: false }
+        ]
+    });
+
+    $('[data-filtro-evaluacion]').on('change', function () {
+        const valor = $.fn.dataTable.util.escapeRegex(this.value);
+        evaluaciones.column(this.dataset.filtroEvaluacion).search(valor ? '^' + valor + '$' : '', true, false).draw();
+    });
+
     const tabla = $('#esquemas, #periodos, #cierres, #anuales, #consultas').DataTable({
         ...opciones,
         order: $('#consultas').length ? [] : [[0, 'asc']],
